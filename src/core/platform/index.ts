@@ -109,7 +109,29 @@ export const listPrinters = async (): Promise<string[]> => {
   }
 };
 
-const toBase64 = (data: Uint8Array): string => {
+export interface FoundPrinter {
+  host: string;
+  port: number;
+}
+
+/**
+ * Ichki tarmoqdan printer izlash (9100-porti ochiq qurilmalar) — printer agenti orqali.
+ * `subnets` — tekshirilgan tarmoqlar ("192.168.1"). Xatoda — Error(matn).
+ */
+export const scanNetworkPrinters = async (): Promise<{ printers: FoundPrinter[]; subnets: string[] }> => {
+  let res: Response;
+  try {
+    res = await fetch(`${PRINTER_AGENT_URL}/scan`, { signal: AbortSignal.timeout(20000) });
+  } catch {
+    throw new Error("Izlash uchun printer agenti kerak. Kassa kompyuterida printer-agent'ni ishga tushiring.");
+  }
+  if (res.status === 404) throw new Error("Printer agenti eski — izlash uchun uni yangilang (1.1.0 yoki yangiroq).");
+  const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; printers?: FoundPrinter[]; subnets?: string[] } | null;
+  if (!res.ok || !j?.ok) throw new Error(j?.error || "Tarmoqni tekshirib bo'lmadi");
+  return { printers: j.printers ?? [], subnets: j.subnets ?? [] };
+};
+
+const toBase64 =(data: Uint8Array): string => {
   let bin = '';
   for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
   return btoa(bin);

@@ -34,6 +34,7 @@ yoqilgan bo'lsa, eski printer drayverlarini bloklaydi — uni o'chiring. Port: p
 |---|---|
 | `GET /health` | `{ ok, version }` |
 | `GET /printers` | Windows printerlari ro'yxati |
+| `GET /scan` | Kompyuter ulangan ichki tarmoqlarda 9100-porti ochiq qurilmalar: `{ printers: [{host, port}], subnets }` |
 | `POST /print` | `{ target: {kind:"system",name} \| {kind:"network",host,port}, data: <base64 ESC/POS> }` |
 
 Port o'zgartirish: `agent.config.json` → `port` (saytdagi `PRINTER_AGENT_URL` ham shunga mos bo'lishi kerak) yoki `PORT` muhit o'zgaruvchisi.

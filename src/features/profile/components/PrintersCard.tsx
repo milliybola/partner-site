@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ChefHat, Printer, RefreshCw, Wallet } from 'lucide-react';
+import { ChefHat, Printer, RefreshCw, Search, Wallet } from 'lucide-react';
 import { Button, Card, CardHeader, Input, Select, SettingRow, Switch } from '../../../core/ui';
 import { useToast } from '../../../core/components/ToastProvider';
 import { getErrorMessage } from '../../../core/lib/errors';
-import { isTauri, listPrinters, pingPrinterAgent } from '../../../core/platform';
+import { isTauri, listPrinters, pingPrinterAgent, scanNetworkPrinters, type FoundPrinter } from '../../../core/platform';
 import {
   DEFAULT_DEVICE,
   deviceReady,
@@ -26,6 +26,9 @@ const DeviceForm: React.FC<{
 }> = ({ title, hint, icon, value, systemPrinters, onChange }) => {
   const toast = useToast();
   const [testing, setTesting] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  // null — hali izlanmagan; subnets — tekshirilgan tarmoqlar ("192.168.1")
+  const [scan, setScan] = useState<{ printers: FoundPrinter[]; subnets: string[] } | null>(null);
   const enabled = value !== null;
   const d = value ?? DEFAULT_DEVICE;
   const set = (patch: Partial<PrinterDevice>) => onChange({ ...d, ...patch });
@@ -39,6 +42,20 @@ const DeviceForm: React.FC<{
       toast.error(getErrorMessage(err, "Chop etib bo'lmadi"));
     } finally {
       setTesting(false);
+    }
+  };
+
+  const search = async () => {
+    setScanning(true);
+    try {
+      const r = await scanNetworkPrinters();
+      setScan(r);
+      // Bitta printer topilsa va maydon bo'sh bo'lsa — darhol qo'yiladi
+      if (r.printers.length === 1 && !d.host?.trim()) set({ host: r.printers[0].host, port: r.printers[0].port });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Tarmoqni tekshirib bo'lmadi"));
+    } finally {
+      setScanning(false);
     }
   };
 
@@ -64,6 +81,32 @@ const DeviceForm: React.FC<{
                 value={String(d.port ?? 9100)}
                 onChange={(e) => set({ port: parseInt(e.target.value.replace(/\D/g, ''), 10) || 9100 })}
               />
+              <div className="col-span-2 space-y-2">
+                <Button variant="outline" size="sm" icon={<Search className="w-4 h-4" />} loading={scanning} onClick={search}>
+                  {scanning ? 'Izlanmoqda…' : 'Tarmoqdan izlash'}
+                </Button>
+                {scan && !scanning && (
+                  scan.printers.length ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] text-muted">Topildi — tanlang:</span>
+                      {scan.printers.map((p) => {
+                        const active = d.host?.trim() === p.host && (d.port ?? 9100) === p.port;
+                        return (
+                          <Button key={p.host} variant={active ? 'primary' : 'secondary'} size="sm" onClick={() => set({ host: p.host, port: p.port })}>
+                            {p.host}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[13px] text-muted">
+                      {scan.subnets.length
+                        ? `Printer topilmadi (${scan.subnets.map((s) => `${s}.x`).join(', ')}). Printer yoqilgani va kabeli ulanganini tekshiring; yangi printer boshqa tarmoq manzilida bo'lishi mumkin — sinov chekidagi IP'ni qarang.`
+                        : "Kompyuter ichki tarmoqqa ulanmagan — kabel yoki Wi-Fi'ni tekshiring."}
+                    </p>
+                  )
+                )}
+              </div>
             </div>
           ) : (
             <Select

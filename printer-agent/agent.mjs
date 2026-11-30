@@ -9,6 +9,7 @@
  *
  *   GET  /health    → { ok, version }
  *   GET  /printers  → ["POS-E804", ...]           (Windows printerlari)
+ *   GET  /scan      → { printers: [{host, port}], subnets }  (tarmoqdagi 9100-port ochiq qurilmalar)
  *   POST /print     → { target, data: <base64> }  target: {kind:'system',name} | {kind:'network',host,port}
  *
  * Xavfsizlik: faqat 127.0.0.1'da tinglaydi; brauzer so'rovi faqat `allowedOrigins` ro'yxatidagi saytdan qabul
@@ -18,11 +19,11 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_BODY = 1024 * 1024; // 1 MB (chek bir necha KB)
 
@@ -126,6 +127,62 @@ const listSystemPrinters = async () => {
   return Array.isArray(v) ? v : [v];
 };
 
+// ── tarmoqdan printer izlash ────────────────────────────────────────────────
+const SCAN_PORT = 9100;
+const SCAN_TIMEOUT = 1200;
+
+/** Kompyuterning ichki tarmoqlari: har biri uchun o'z manzili va /24 prefiksi (masalan "192.168.1") */
+const localSubnets = () => {
+  const seen = new Map();
+  for (const list of Object.values(networkInterfaces())) {
+    for (const i of list ?? []) {
+      if (i.family !== 'IPv4' || i.internal || !isPrivateHost(i.address) || i.address.startsWith('169.254.')) continue;
+      const prefix = i.address.split('.').slice(0, 3).join('.');
+      if (!seen.has(prefix)) seen.set(prefix, i.address);
+    }
+  }
+  return [...seen].slice(0, 8).map(([prefix, address]) => ({ prefix, address }));
+};
+
+const probe = (host, port, localAddress) =>
+  new Promise((resolve) => {
+    const s = net.createConnection({ host, port, localAddress });
+    const done = (ok) => {
+      s.destroy();
+      resolve(ok);
+    };
+    s.setTimeout(SCAN_TIMEOUT, () => done(false));
+    s.on('connect', () => done(true));
+    s.on('error', () => done(false));
+  });
+
+let scanning = null;
+/** Har bir ichki tarmoqning 1–254 manzilida 9100-port ochiqligini tekshiradi (bir vaqtda bitta skan). */
+const scanPrinters = () => {
+  if (!scanning) {
+    scanning = (async () => {
+      const subnets = localSubnets();
+      const own = new Set(subnets.map((s) => s.address));
+      const found = [];
+      await Promise.all(
+        subnets.flatMap(({ prefix, address }) =>
+          Array.from({ length: 254 }, (_, n) => `${prefix}.${n + 1}`)
+            .filter((host) => !own.has(host))
+            .map(async (host) => {
+              if (await probe(host, SCAN_PORT, address)) found.push(host);
+            }),
+        ),
+      );
+      const num = (h) => h.split('.').reduce((a, o) => a * 256 + Number(o), 0);
+      found.sort((a, b) => num(a) - num(b));
+      return { printers: found.map((host) => ({ host, port: SCAN_PORT })), subnets: subnets.map((s) => s.prefix) };
+    })().finally(() => {
+      scanning = null;
+    });
+  }
+  return scanning;
+};
+
 // Ishlar ketma-ket bajariladi: ikki chek printerda aralashib ketmasin
 let queue = Promise.resolve();
 const enqueue = (fn) => {
@@ -200,6 +257,11 @@ const server = http.createServer(async (req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (req.method === 'GET' && path === '/health') return send(res, 200, { ok: true, version: VERSION, platform: process.platform }, cors);
     if (req.method === 'GET' && path === '/printers') return send(res, 200, { ok: true, printers: await listSystemPrinters() }, cors);
+    if (req.method === 'GET' && path === '/scan') {
+      const r = await scanPrinters();
+      log(`🔎 Tarmoq skani (${r.subnets.map((s) => `${s}.x`).join(', ') || 'ichki tarmoq topilmadi'}): ${r.printers.map((p) => p.host).join(', ') || 'topilmadi'}`);
+      return send(res, 200, { ok: true, ...r }, cors);
+    }
     if (req.method === 'POST' && path === '/print') {
       if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) throw httpError(415, 'Content-Type: application/json kerak');
       let body;

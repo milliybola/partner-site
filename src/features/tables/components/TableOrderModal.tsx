@@ -633,8 +633,8 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
       {categories.length > 0 && (
         <nav
           aria-label={t('tom.categories')}
-          className={`hidden lg:flex flex-col gap-1.5 w-[184px] shrink-0 overflow-y-auto overscroll-contain p-2.5 ${
-            wallpaper ? 'bg-surface/95 m-3 mr-0 rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,.25)]' : 'border-r border-edge'
+          className={`hidden lg:flex flex-col gap-2 w-[184px] shrink-0 overflow-y-auto overscroll-contain ${
+            wallpaper ? 'p-3 pr-0' : 'p-2.5 border-r border-edge'
           }`}
         >
           {[{ uuid: 'all', name: t('tom.all'), n: categories.reduce((a, c) => a + c.products.length, 0) }, ...categories.map((c) => ({ uuid: c.uuid, name: c.name, n: c.products.length }))].map((c) => {
@@ -645,8 +645,12 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
                 type="button"
                 aria-pressed={active}
                 onClick={() => setActiveCategoryUuid(c.uuid)}
-                className={`flex items-center justify-between gap-2 w-full min-h-12 px-3 py-2 rounded-xl text-left text-[13px] font-bold cursor-pointer ${
-                  active ? 'bg-ink text-surface' : 'text-ink hover:bg-field'
+                className={`flex items-center justify-between gap-2 w-full min-h-12 shrink-0 px-3 py-2 rounded-xl text-left text-[13px] font-bold cursor-pointer ${
+                  wallpaper ? 'shadow-[0_4px_14px_rgba(0,0,0,.18)]' : 'border'
+                } ${
+                  active
+                    ? 'bg-ink text-surface border-ink'
+                    : `text-ink hover:bg-field border-edge ${wallpaper ? 'bg-surface/95' : 'bg-surface'}`
                 }`}
               >
                 <span className="min-w-0 break-words">{c.name}</span>

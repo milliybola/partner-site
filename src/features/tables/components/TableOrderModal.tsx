@@ -628,8 +628,36 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
 
   /* --------------------------------------------------------------- panes */
   const menuPane = (
-    <div className={`${mobilePane === 'menu' ? 'flex' : 'hidden'} md:flex md:col-span-8 flex-col min-h-0 ${wallpaper ? '' : 'md:border-r border-edge'}`}>
-      <div className="px-4 md:px-5 pt-3 space-y-2.5 shrink-0">
+    <div className={`${mobilePane === 'menu' ? 'flex' : 'hidden'} md:flex md:col-span-8 lg:col-span-1 flex-col lg:flex-row min-h-0 ${wallpaper ? '' : 'md:border-r border-edge'}`}>
+      {/* Keng ekranda toifalar chapda tik ustun (katta tugma, taomlar soni bilan); tor ekranda — yuqoridagi qator */}
+      {categories.length > 0 && (
+        <nav
+          aria-label={t('tom.categories')}
+          className={`hidden lg:flex flex-col gap-1.5 w-[184px] shrink-0 overflow-y-auto overscroll-contain p-2.5 ${
+            wallpaper ? 'bg-surface/95 m-3 mr-0 rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,.25)]' : 'border-r border-edge'
+          }`}
+        >
+          {[{ uuid: 'all', name: t('tom.all'), n: categories.reduce((a, c) => a + c.products.length, 0) }, ...categories.map((c) => ({ uuid: c.uuid, name: c.name, n: c.products.length }))].map((c) => {
+            const active = activeCategoryUuid === c.uuid;
+            return (
+              <button
+                key={c.uuid}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveCategoryUuid(c.uuid)}
+                className={`flex items-center justify-between gap-2 w-full min-h-12 px-3 py-2 rounded-xl text-left text-[13px] font-bold cursor-pointer ${
+                  active ? 'bg-ink text-surface' : 'text-ink hover:bg-field'
+                }`}
+              >
+                <span className="min-w-0 break-words">{c.name}</span>
+                <span className={`text-[12px] font-semibold tabular-nums ${active ? 'opacity-70' : 'text-muted'}`}>{c.n}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+      <div className="px-4 md:px-5 pt-3 space-y-2.5 shrink-0 lg:hidden">
         {categories.length > 0 && (
           <Tabs
             size="sm"
@@ -651,7 +679,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         ) : filteredProducts.length === 0 ? (
           <EmptyState title={shop ? t('tom.noGoods') : t('tom.noDishes')} />
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 items-start">
+          <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3 items-start">
             {filteredProducts.map((p) => {
               const qty = isEditMode ? orderQtyByProduct.get(p.uuid) || 0 : cartQty(p.uuid);
               const adding = actionLoading === p.uuid;
@@ -720,6 +748,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
             })}
           </div>
         )}
+      </div>
       </div>
     </div>
   );
@@ -821,7 +850,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
 
   const orderPane = (
     <div
-      className={`${mobilePane === 'order' ? 'flex' : 'hidden'} md:flex md:col-span-4 flex-col min-h-0 ${
+      className={`${mobilePane === 'order' ? 'flex' : 'hidden'} md:flex md:col-span-4 lg:col-span-1 flex-col min-h-0 ${
         // Kassa foni ustida savat alohida oq panelda (o'qilsin)
         wallpaper ? 'bg-surface/95 md:m-3 md:rounded-2xl md:overflow-hidden md:shadow-[0_10px_40px_rgba(0,0,0,.25)]' : ''
       }`}
@@ -1041,7 +1070,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
               ]}
             />
           </div>
-          <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-12">
+          <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-12 lg:grid-cols-[minmax(0,1fr)_380px]">
             {menuPane}
             {orderPane}
           </div>

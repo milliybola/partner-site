@@ -103,6 +103,10 @@ export const mapPosProduct = (p: any): CatalogProduct => {
         name: o.name,
         price_delta: parseFloat(o.price_delta || '0') || 0,
         is_available: o.is_available !== false,
+        // Kombo uyasi: bog'langan menyu mahsuloti, uning rasmi va oldindan tanlanganmi
+        product: o.product || null,
+        image: o.image || null,
+        is_default: !!o.is_default,
       })),
     })),
     packagings: (Array.isArray(p.packagings) ? p.packagings : []).map((k: any) => ({
@@ -188,6 +192,9 @@ export interface PosSendItem {
   options?: string[];
 }
 
+/** Kombo uyasi («1-pitsa»): har bir variant menyudagi mahsulotga bog'langan — kassada rasmli katak bilan tanlanadi */
+export const isComboSlot = (g: PosOptionGroup) => g.max_select === 1 && g.options.length > 0 && g.options.every((o) => !!o.product);
+
 /** Savat → server qatorlari: promo qatorida to'langan + avto-sovg'a yuboriladi; server bepulni tasdiqlaydi */
 /**
  * Menyu kartasidagi narx oralig'i: majburiy guruhlar (o'lcham, go'sht turi) bo'yicha eng arzon va eng qimmat tanlov.
@@ -197,7 +204,7 @@ export const priceRange = (p: { price: number; option_groups?: PosOptionGroup[] 
   let min = p.price;
   let max = p.price;
   for (const g of p.option_groups ?? []) {
-    if (g.min_select <= 0) continue;
+    if (g.min_select <= 0 || isComboSlot(g)) continue;
     const deltas = g.options.filter((o) => o.is_available).map((o) => o.price_delta).sort((a, b) => a - b);
     if (!deltas.length) continue;
     min += deltas.slice(0, g.min_select).reduce((s, d) => s + d, 0);

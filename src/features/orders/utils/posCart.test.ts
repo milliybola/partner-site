@@ -8,6 +8,8 @@ import {
   dealNote,
   deliveryFeeFor,
   filterProducts,
+  isComboSlot,
+  priceRange,
   giftOf,
   linePrice,
   manualDiscountPreview,
@@ -376,5 +378,42 @@ describe("Qo'lda chegirma (A10) bilan jami", () => {
     expect(s.subtotal).toBe(100_000);
     expect(s.discount).toBe(preview.discount);
     expect(s.subtotal - s.discount + s.serviceCharge).toBe(s.total);
+  });
+});
+
+describe('kombo uyalari', () => {
+  const combo = mapPosProduct({
+    uuid: 'c',
+    name: "Yangi yil to'plami",
+    price: '100000',
+    final_price: '100000',
+    kind: 'SET',
+    is_available: true,
+    is_active: true,
+    option_groups: [
+      {
+        uuid: 'g1',
+        name: '1-pitsa',
+        min_select: 1,
+        max_select: 1,
+        options: [
+          { uuid: 'm', name: 'Margarita', price_delta: '0', product: 'pm', image: 'https://x/m.jpg' },
+          { uuid: 'g', name: "Go'shtli", price_delta: '20000', product: 'pg', is_default: true },
+        ],
+      },
+      { uuid: 'g2', name: 'Sous', min_select: 1, max_select: 1, options: [{ uuid: 's', name: 'Ketchup', price_delta: '0' }] },
+    ],
+  });
+
+  it('bog\'langan variantlar uyani bildiradi, rasm va standart o\'qiladi', () => {
+    const [slot, sauce] = combo.option_groups!;
+    expect(isComboSlot(slot)).toBe(true);
+    expect(isComboSlot(sauce)).toBe(false);
+    expect(slot.options[0].image).toBe('https://x/m.jpg');
+    expect(slot.options[1].is_default).toBe(true);
+  });
+
+  it("uya narx oralig'iga kirmaydi", () => {
+    expect(priceRange(combo)).toBeNull();
   });
 });

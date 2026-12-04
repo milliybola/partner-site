@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ShoppingBag } from 'lucide-react';
 import { Button, QtyStepper, Sheet } from '../../../core/ui';
 import { formatMoney } from '../../../core/lib/format';
-// posCart ham bu fayldan import qiladi (aylana), lekin priceRange faqat render paytida chaqiriladi — xavfsiz
-import { priceRange } from '../utils/posCart';
+// posCart ham bu fayldan import qiladi (aylana), lekin priceRange/isComboSlot faqat render paytida chaqiriladi — xavfsiz
+import { isComboSlot, priceRange } from '../utils/posCart';
 
 /** Kassa (POS) uchun mahsulot sozlamasi: variantlar (sous, o'lcham), qadoq (quti) va kg miqdori. */
 export interface PosOption {
@@ -11,6 +11,10 @@ export interface PosOption {
   name: string;
   price_delta: number;
   is_available: boolean;
+  /** Kombo: bog'langan menyu mahsuloti (null — oddiy variant), rasmi, standart tanlovmi */
+  product?: string | null;
+  image?: string | null;
+  is_default?: boolean;
 }
 
 export interface PosOptionGroup {
@@ -83,7 +87,14 @@ const Inner: React.FC<{ product: PosProduct; onClose: () => void; onConfirm: (cf
   const minQty = product.min_quantity && product.min_quantity > 0 ? product.min_quantity : step;
 
   const [picked, setPicked] = useState<Record<string, string[]>>(() =>
-    Object.fromEntries(groups.map((g) => [g.uuid, g.min_select > 0 && g.max_select === 1 ? [g.options.find((o) => o.is_available)?.uuid].filter(Boolean) as string[] : []])),
+    Object.fromEntries(
+      groups.map((g) => [
+        g.uuid,
+        g.min_select > 0 && g.max_select === 1
+          ? ([(g.options.find((o) => o.is_available && o.is_default) || g.options.find((o) => o.is_available))?.uuid].filter(Boolean) as string[])
+          : [],
+      ]),
+    ),
   );
   const [pack, setPack] = useState<PosPackaging | null>(null);
   const [qty, setQty] = useState(kg ? String(minQty) : '1');
@@ -141,6 +152,38 @@ const Inner: React.FC<{ product: PosProduct; onClose: () => void; onConfirm: (cf
                 {g.min_select > 0 ? `Majburiy · ${g.min_select === g.max_select ? g.min_select : `${g.min_select}–${g.max_select}`} ta` : `Ixtiyoriy · ko'pi bilan ${g.max_select} ta`}
               </span>
             </div>
+            {isComboSlot(g) ? (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {g.options.map((o) => {
+                  const on = picked[g.uuid]?.includes(o.uuid);
+                  return (
+                    <button
+                      key={o.uuid}
+                      type="button"
+                      disabled={!o.is_available}
+                      aria-pressed={on}
+                      onClick={() => toggle(g, o)}
+                      className={`relative flex flex-col items-center gap-1 rounded-xl px-1.5 pt-2 pb-2 text-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        on ? 'border-2 border-brand bg-brand-soft' : 'border border-edge bg-surface hover:bg-field'
+                      }`}
+                    >
+                      {on && (
+                        <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-brand text-white flex items-center justify-center">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                      <span className="w-16 h-16 rounded-full bg-field overflow-hidden flex items-center justify-center">
+                        {o.image ? <img src={o.image} alt="" loading="lazy" className="w-full h-full object-cover" /> : <ShoppingBag className="w-6 h-6 text-subtle" />}
+                      </span>
+                      <span className="text-[13px] font-bold text-ink leading-tight line-clamp-2">{o.name}</span>
+                      <span className={`text-[11px] font-bold ${!o.is_available ? 'text-muted' : o.price_delta > 0 ? 'text-warning-ink' : 'text-brand'}`}>
+                        {!o.is_available ? 'Mavjud emas' : o.price_delta > 0 ? `+${formatMoney(o.price_delta)}` : 'Narxga kiradi'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
             <div className="space-y-1.5">
               {g.options.map((o) => {
                 const on = picked[g.uuid]?.includes(o.uuid);
@@ -165,6 +208,7 @@ const Inner: React.FC<{ product: PosProduct; onClose: () => void; onConfirm: (cf
                 );
               })}
             </div>
+            )}
           </section>
         ))}
 

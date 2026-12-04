@@ -32,6 +32,8 @@ export const SetEditorSheet: React.FC<{
   const [price, setPrice] = useState('');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [isActive, setIsActive] = useState(true);
+  // Bitta buyurtmada ko'pi bilan nechta (aksiya seti — odatda 1); null — cheklovsiz
+  const [limit, setLimit] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -52,6 +54,7 @@ export const SetEditorSheet: React.FC<{
     });
     setQuantities(q);
     setIsActive(initial?.is_active ?? true);
+    setLimit(initial?.max_per_order ? String(initial.max_per_order) : null);
     setImageFile(null);
     setImagePreview(initial?.image || null);
     setErrors({});
@@ -122,6 +125,7 @@ export const SetEditorSheet: React.FC<{
       price: priceNum,
       items: selectedItems.map(([product, quantity]) => ({ product, quantity })),
       is_active: isActive,
+      max_per_order: limit !== null ? Math.min(99, Math.max(1, Number(limit) || 1)) : '',
       ...(canEditSlots && slotsReady.current ? { option_groups: groupsPayload(slots, plainGroups, products) } : {}),
     };
     setSaving(true);
@@ -258,6 +262,27 @@ export const SetEditorSheet: React.FC<{
             ) : null}
           </div>
         </div>
+
+        <SettingRow
+          className="border-t border-edge"
+          title="Bitta buyurtmada cheklov"
+          description={
+            limit !== null
+              ? `Mijoz bitta buyurtmada ko'pi bilan ${Number(limit) || 1} ta oladi (aksiya seti)`
+              : "Yoqilsa, mijoz bitta buyurtmada setni cheklangan sonda oladi"
+          }
+          control={<Switch checked={limit !== null} onChange={(on) => setLimit(on ? '1' : null)} label="Bitta buyurtmada cheklov" />}
+        />
+        {limit !== null && (
+          <div className="max-w-[220px]">
+            <Input
+              label="Ko'pi bilan (ta)"
+              inputMode="numeric"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value.replace(/[^d]/g, '').slice(0, 2))}
+            />
+          </div>
+        )}
 
         <SettingRow
           className="border-t border-edge"

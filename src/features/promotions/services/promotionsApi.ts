@@ -77,6 +77,8 @@ export interface ComboSet {
   old_price?: number | null;
   items?: SetItem[];
   is_active?: boolean;
+  /** Bitta buyurtmada ko'pi bilan nechta (aksiya seti: 1); null — cheklovsiz */
+  max_per_order?: number | null;
   start_date?: string | null; // dd-MM-yyyy
   end_date?: string | null;
 }
@@ -104,6 +106,8 @@ export interface SetPayload {
   /** Berilsa — setning barcha variant guruhlari shu ro'yxat bilan almashtiriladi */
   option_groups?: SetGroupPayload[];
   is_active: boolean;
+  /** '' — cheklovni olib tashlash (multipartda null yuborilmaydi) */
+  max_per_order?: number | '';
   start_date?: string | null;
   end_date?: string | null;
 }

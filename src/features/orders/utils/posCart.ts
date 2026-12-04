@@ -24,6 +24,8 @@ export interface CatalogProduct {
   /** `options` — o'lcham bo'yicha aksiya: faqat shu variant(lar)da; bo'sh — barcha variantlarda */
   promotion?: { label?: string; buy_quantity?: number; get_quantity?: number; options?: string[] } | null;
   kind?: 'SINGLE' | 'SET';
+  /** Bitta buyurtmada ko'pi bilan nechta (aksiya seti: 1); null — cheklovsiz */
+  max_per_order?: number | null;
   set_items?: { name: string; quantity: number }[];
 }
 
@@ -85,6 +87,7 @@ export const mapPosProduct = (p: any): CatalogProduct => {
           }
         : null)(p.promotion_v2 ?? p.promotion),
     kind: p.kind === 'SET' ? 'SET' : 'SINGLE',
+    max_per_order: Number(p.max_per_order) > 0 ? Number(p.max_per_order) : null,
     set_items: (Array.isArray(p.set_items) ? p.set_items : []).map((s: any) => ({ name: s.name, quantity: Number(s.quantity) || 1 })),
     original_price: raw,
     discount: raw > 0 && price < raw ? Math.round((1 - price / raw) * 100) : 0,
@@ -194,6 +197,18 @@ export interface PosSendItem {
 
 /** Kombo uyasi («1-pitsa»): har bir variant menyudagi mahsulotga bog'langan — kassada rasmli katak bilan tanlanadi */
 export const isComboSlot = (g: PosOptionGroup) => g.max_select === 1 && g.options.length > 0 && g.options.every((o) => !!o.product);
+
+/** Cheklangan mahsulot (aksiya seti) savatda chegaradan oshsa — o'sha mahsulot; server ham shu qoidani tekshiradi */
+export const overLimit = (lines: Array<{ product: Pick<CatalogProduct, 'uuid' | 'name' | 'max_per_order'>; quantity: number }>) => {
+  const sum = new Map<string, number>();
+  for (const l of lines) {
+    if (!l.product.max_per_order) continue;
+    const q = (sum.get(l.product.uuid) || 0) + l.quantity;
+    if (q > l.product.max_per_order) return l.product;
+    sum.set(l.product.uuid, q);
+  }
+  return null;
+};
 
 /** Savat → server qatorlari: promo qatorida to'langan + avto-sovg'a yuboriladi; server bepulni tasdiqlaydi */
 /**

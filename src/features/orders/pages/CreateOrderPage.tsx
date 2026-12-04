@@ -67,6 +67,7 @@ import {
   linePrice,
   mapCategories,
   mapPosProduct,
+  overLimit,
   orderTotal,
   qtyText,
 } from '../utils/posCart';
@@ -501,12 +502,23 @@ const CreateOrderPage: React.FC = () => {
     if (qty <= 0) next = cart.filter((i) => keyOf(i) !== product.uuid);
     else if (exists) next = cart.map((i) => (keyOf(i) === product.uuid ? { ...i, quantity: qty } : i));
     else next = [...cart, { product, quantity: qty }];
+    commitCart(next);
+  };
+
+  /** Aksiya seti kabi cheklangan mahsulot chegaradan oshsa — savat o'zgarmaydi, kassir ogohlantiriladi */
+  const commitCart = (next: CartItem[]) => {
+    const over = overLimit(next);
+    if (over && (overLimit(cart)?.uuid !== over.uuid)) {
+      toast.info(`«${over.name}» bitta buyurtmada ko'pi bilan ${over.max_per_order} ta`);
+      return false;
+    }
     updateActiveCart({ cart: next });
+    return true;
   };
 
   /** Savatdagi qatorni kaliti bo'yicha yangilash (savat paneli) */
   const setLineQty = (key: string, qty: number) =>
-    updateActiveCart({ cart: qty <= 0 ? cart.filter((i) => keyOf(i) !== key) : cart.map((i) => (keyOf(i) === key ? { ...i, quantity: qty } : i)) });
+    commitCart(qty <= 0 ? cart.filter((i) => keyOf(i) !== key) : cart.map((i) => (keyOf(i) === key ? { ...i, quantity: qty } : i)));
 
   const [configuring, setConfiguring] = useState<Product | null>(null);
 
@@ -516,7 +528,7 @@ const CreateOrderPage: React.FC = () => {
     const next = existing
       ? cart.map((i) => (keyOf(i) === key ? { ...i, quantity: Number((i.quantity + cfg.quantity).toFixed(3)) } : i))
       : [...cart, { product, quantity: cfg.quantity, key, options: cfg.options, packaging: cfg.packaging }];
-    updateActiveCart({ cart: next });
+    commitCart(next);
     setConfiguring(null);
   };
 

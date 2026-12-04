@@ -9,6 +9,7 @@ import {
   deliveryFeeFor,
   filterProducts,
   isComboSlot,
+  overLimit,
   priceRange,
   giftOf,
   linePrice,
@@ -415,5 +416,14 @@ describe('kombo uyalari', () => {
 
   it("uya narx oralig'iga kirmaydi", () => {
     expect(priceRange(combo)).toBeNull();
+  });
+});
+
+describe('bitta buyurtmada cheklov (aksiya seti)', () => {
+  const set = { uuid: 's', name: 'Yangi yil', max_per_order: 1 };
+  it("turli variantli qatorlar jami sanaladi", () => {
+    expect(overLimit([{ product: set, quantity: 1 }])).toBeNull();
+    expect(overLimit([{ product: set, quantity: 1 }, { product: set, quantity: 1 }])?.uuid).toBe('s');
+    expect(overLimit([{ product: { uuid: 'x', name: 'Lavash', max_per_order: null }, quantity: 9 }])).toBeNull();
   });
 });

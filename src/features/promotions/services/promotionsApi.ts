@@ -151,7 +151,12 @@ const toSetBody = (payload: Partial<SetPayload>, image?: File | null) => {
   if (!image) return { body: payload, headers: undefined };
   const fd = new FormData();
   Object.entries(payload).forEach(([k, v]) => {
-    if (v === undefined || v === null) return;
+    if (v === undefined) return;
+    // Sanani tozalash: multipartda null yuborib bo'lmaydi — bo'sh satr (server null deb oladi)
+    if (v === null) {
+      if (k === 'start_date' || k === 'end_date') fd.append(k, '');
+      return;
+    }
     if (k === 'items' || k === 'option_groups') fd.append(k, JSON.stringify(v));
     else fd.append(k, typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v));
   });

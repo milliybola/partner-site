@@ -8,6 +8,7 @@ import {
   dealNote,
   deliveryFeeFor,
   filterProducts,
+  inPeriod,
   isComboSlot,
   overLimit,
   priceRange,
@@ -425,5 +426,15 @@ describe('bitta buyurtmada cheklov (aksiya seti)', () => {
     expect(overLimit([{ product: set, quantity: 1 }])).toBeNull();
     expect(overLimit([{ product: set, quantity: 1 }, { product: set, quantity: 1 }])?.uuid).toBe('s');
     expect(overLimit([{ product: { uuid: 'x', name: 'Lavash', max_per_order: null }, quantity: 9 }])).toBeNull();
+  });
+});
+
+describe('aksiya muddati (kassa)', () => {
+  const now = new Date(2026, 11, 20);
+  it('oraliq ichida va sanasiz — mavjud, tashqarida — yo\'q', () => {
+    expect(inPeriod(null, null, now)).toBe(true);
+    expect(inPeriod('15-12-2026', '20-12-2026', now)).toBe(true);
+    expect(inPeriod('21-12-2026', null, now)).toBe(false);
+    expect(inPeriod(null, '19-12-2026', now)).toBe(false);
   });
 });

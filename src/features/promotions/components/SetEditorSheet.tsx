@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 import { Button, Field, InlineAlert, Input, Sheet, SettingRow, Switch, Textarea } from '../../../core/ui';
-import { formatMoney } from '../../../core/lib/format';
+import { formatMoney, fromBackendDate, toBackendDate } from '../../../core/lib/format';
 import { getErrorMessage, isMissingEndpoint } from '../../../core/lib/errors';
 import { useToast } from '../../../core/components/ToastProvider';
 import { wording } from '../../../core/lib/session';
@@ -34,6 +34,9 @@ export const SetEditorSheet: React.FC<{
   const [isActive, setIsActive] = useState(true);
   // Bitta buyurtmada ko'pi bilan nechta (aksiya seti — odatda 1); null — cheklovsiz
   const [limit, setLimit] = useState<string | null>(null);
+  // Aksiya muddati (bo'sh — cheklovsiz): oraliqdan tashqarida set mijozlarga ko'rinmaydi
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -55,6 +58,8 @@ export const SetEditorSheet: React.FC<{
     setQuantities(q);
     setIsActive(initial?.is_active ?? true);
     setLimit(initial?.max_per_order ? String(initial.max_per_order) : null);
+    setStartDate(fromBackendDate(initial?.start_date));
+    setEndDate(fromBackendDate(initial?.end_date));
     setImageFile(null);
     setImagePreview(initial?.image || null);
     setErrors({});
@@ -106,6 +111,7 @@ export const SetEditorSheet: React.FC<{
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = 'Set nomini kiriting';
     if (!priceNum || priceNum <= 0) e.price = "Narx musbat butun son bo'lishi kerak";
+    if (startDate && endDate && endDate < startDate) e.dates = "Tugash sanasi boshlanishdan oldin bo'lishi mumkin emas";
     const totalQty = selectedItems.reduce((s, [, q]) => s + q, 0) + slots.length;
     if (selectedItems.length === 0 && slots.length === 0) e.items = `Kamida bitta ${w.product.toLowerCase()} yoki uya qo'shing`;
     else if (totalQty < 2) e.items = "Set kamida 2 dona mahsulotdan iborat bo'lishi kerak";
@@ -125,6 +131,8 @@ export const SetEditorSheet: React.FC<{
       price: priceNum,
       items: selectedItems.map(([product, quantity]) => ({ product, quantity })),
       is_active: isActive,
+      start_date: startDate ? toBackendDate(startDate) : null,
+      end_date: endDate ? toBackendDate(endDate) : null,
       max_per_order: limit !== null ? Math.min(99, Math.max(1, Number(limit) || 1)) : '',
       ...(canEditSlots && slotsReady.current ? { option_groups: groupsPayload(slots, plainGroups, products) } : {}),
     };
@@ -262,6 +270,14 @@ export const SetEditorSheet: React.FC<{
             ) : null}
           </div>
         </div>
+
+        <Field label="Aksiya muddati" hint="Ixtiyoriy. Muddatdan tashqarida set mijozlarga ko'rinmaydi va buyurtma qilinmaydi.">
+          <div className="grid grid-cols-2 gap-3">
+            <Input type="date" label="Boshlanish" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <Input type="date" label="Tugash" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </div>
+        </Field>
+        {errors.dates && <p className="text-[12px] font-medium text-danger-ink -mt-2">{errors.dates}</p>}
 
         <SettingRow
           className="border-t border-edge"

@@ -3,6 +3,7 @@
  * Sof funksiyalar — React'siz, test qilinadi (posCart.test.ts). Pul hisobini faqat shu yerda o'zgartiring.
  */
 import { unitPrice } from '../components/ProductConfigSheet';
+import { parseDate } from '../../../core/lib/format';
 import type { PosOptionGroup, PosPackaging, SelectedOption } from '../components/ProductConfigSheet';
 
 export interface CatalogProduct {
@@ -64,6 +65,14 @@ export const mapCategories = (rawCats: unknown, mapProduct: (p: any) => CatalogP
       }))
     : [];
 
+/** Aksiya muddati ichidami (sana yo'q — ha). Kassa hamkorning o'z katalogini oladi — muddatdan tashqari set o'chiq ko'rinadi */
+export const inPeriod = (start?: string | null, end?: string | null, now = new Date()) => {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const s = parseDate(start);
+  const e = parseDate(end);
+  return !(s && today < s) && !(e && today > e);
+};
+
 /** Kassa mahsuloti: birlik narxi serverdan (`final_price`), aksiya, set, variant, qadoq, kg */
 export const mapPosProduct = (p: any): CatalogProduct => {
   const raw = parseFloat(p.price || '0') || 0;
@@ -91,7 +100,7 @@ export const mapPosProduct = (p: any): CatalogProduct => {
     set_items: (Array.isArray(p.set_items) ? p.set_items : []).map((s: any) => ({ name: s.name, quantity: Number(s.quantity) || 1 })),
     original_price: raw,
     discount: raw > 0 && price < raw ? Math.round((1 - price / raw) * 100) : 0,
-    is_available: !!p.is_available && !!p.is_active,
+    is_available: !!p.is_available && !!p.is_active && inPeriod(p.start_date, p.end_date),
     image_url: mainImage(p),
     unit: p.unit === 'KG' ? 'KG' : 'PIECE',
     step: p.step !== undefined ? Number(p.step) : undefined,

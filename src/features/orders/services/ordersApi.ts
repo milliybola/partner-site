@@ -22,7 +22,8 @@ export interface OrderItem {
   /** Serverda hisoblangan narx tafsiloti (variantlar, aksiya, kg/qadoq) */
   unit?: 'PIECE' | 'KG';
   packaging_name?: string;
-  options?: { group_name?: string; name: string; price_delta?: number | string }[];
+  /** `is_combo` — kombo uyasidagi tanlov (pitsa); oshxona chekida «JAMI»ga kiradi */
+  options?: { group_name?: string; name: string; price_delta?: number | string; is_combo?: boolean }[];
   free_quantity?: number | string;
   discount_amount?: number | string;
   promotion_label?: string;

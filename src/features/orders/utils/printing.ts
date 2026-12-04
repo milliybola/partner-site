@@ -134,8 +134,25 @@ export interface KitchenTicketInput {
   description?: string;
   /** true — avval yuborilgan buyurtmaga qo'shimcha taomlar */
   addition?: boolean;
-  items: Array<{ name: string; quantity: number | string; options?: string }>;
+  /** `combo` — kombo ichidagi tanlovlar (1 ta kombo uchun: «Margarita», «Margarita», «Peperoni») */
+  items: Array<{ name: string; quantity: number | string; options?: string; combo?: string[] }>;
 }
+
+/**
+ * Oshxona uchun jami: kombolar ichidagi taomlar (pitsalar) kombo soniga ko'paytirib sanaladi; xuddi shu taom
+ * alohida ham buyurtma qilingan bo'lsa — u ham qo'shiladi. Chekda kombo bo'lmasa — bo'sh ro'yxat.
+ */
+export const kitchenTotals = (items: KitchenTicketInput['items']): Array<{ name: string; quantity: number }> => {
+  const totals = new Map<string, number>();
+  for (const it of items) for (const c of it.combo || []) totals.set(c, (totals.get(c) || 0) + (Number(it.quantity) || 0));
+  if (!totals.size) return [];
+  for (const it of items) {
+    if (it.combo?.length) continue;
+    const label = it.options ? `${it.name} (${it.options})` : it.name;
+    if (totals.has(label)) totals.set(label, totals.get(label)! + (Number(it.quantity) || 0));
+  }
+  return [...totals].map(([name, quantity]) => ({ name, quantity })).sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name));
+};
 
 const KIND_LABEL: Record<string, string> = { DINE_IN: 'ZALDA', PICKUP: 'OLIB KETISH', DELIVERY: 'YETKAZISH' };
 
@@ -156,6 +173,12 @@ export const kitchenTicketEscpos = (t: KitchenTicketInput, device: PrinterDevice
     if (it.options) p.para(`  + ${it.options}`);
   }
   p.divider();
+  const totals = kitchenTotals(t.items);
+  if (totals.length) {
+    p.bold().line('JAMI:').bold(false);
+    for (const x of totals) p.bold().size(1, 2).pair(x.name, `x${x.quantity}`).size().bold(false);
+    p.divider();
+  }
   if (t.description && t.description !== "Izoh yo'q") p.bold().para(`IZOH: ${t.description}`).bold(false);
   return p.cut().build();
 };

@@ -840,6 +840,10 @@ const CreateOrderPage: React.FC = () => {
           name: i.packaging ? i.product.name + ' (' + i.packaging.name + ')' : i.product.name,
           quantity: i.quantity,
           options: (i.options || []).map((o) => o.name).join(', '),
+          // Kombo uyasidagi tanlovlar (menyu mahsulotiga bog'langan variantlar) — chekdagi «JAMI» uchun
+          combo: (i.options || [])
+            .filter((o) => (i.product.option_groups || []).some((g) => g.options.some((x) => x.uuid === o.uuid && !!x.product)))
+            .map((o) => o.name),
         })),
       }).catch(() => undefined);
       setQueuedOffline(true);

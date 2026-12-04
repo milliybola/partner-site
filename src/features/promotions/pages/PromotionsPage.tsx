@@ -236,9 +236,14 @@ const PromotionsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {sets.items.map((s, i) => {
           const items = Array.isArray(s.items) ? s.items : [];
-          const summary = items
-            .map((it) => `${it.quantity ?? 1}× ${it.name || (it.product && productName(it.product)) || "noma'lum"}`)
-            .join(', ');
+          // Kombo uyalari: «1-pitsa (8 tanlov)»
+          const slotParts = (s.option_groups || [])
+            .filter((g) => (g.options || []).length > 0 && (g.options || []).every((o) => !!o.product))
+            .map((g) => `${g.name} (${(g.options || []).length} tanlov)`);
+          const summary = [
+            ...slotParts,
+            ...items.map((it) => `${it.quantity ?? 1}× ${it.name || (it.product && productName(it.product)) || "noma'lum"}`),
+          ].join(', ');
           return (
             <div key={s.uuid || i} className="bg-surface border border-edge rounded-2xl p-4 flex gap-3.5">
               <Thumb src={s.image} icon={<ImageOff className="w-5 h-5" />} />

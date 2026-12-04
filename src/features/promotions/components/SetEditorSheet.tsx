@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 import { Button, Field, InlineAlert, Input, Sheet, SettingRow, Switch, Textarea } from '../../../core/ui';
 import { formatMoney } from '../../../core/lib/format';
@@ -6,8 +6,11 @@ import { getErrorMessage, isMissingEndpoint } from '../../../core/lib/errors';
 import { useToast } from '../../../core/components/ToastProvider';
 import { wording } from '../../../core/lib/session';
 import { ProductPicker } from './ProductPicker';
+import { ComboSlotsEditor } from './ComboSlotsEditor';
+import { groupsPayload, slotsTotals, splitGroups } from './comboSlots';
+import type { ComboSlot } from './comboSlots';
 import { promotionsApi } from '../services/promotionsApi';
-import type { CatalogProduct, ComboSet, SetPayload } from '../services/promotionsApi';
+import type { CatalogProduct, ComboSet, RawSetGroup, SetPayload } from '../services/promotionsApi';
 
 export const BACKEND_NOT_READY_MSG =
   'Bu funksiya hali yoqilmagan.';
@@ -33,6 +36,10 @@ export const SetEditorSheet: React.FC<{
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  // Kombo uyalari; oddiy (bog'lanmagan) variant guruhlari o'zgarmasdan qaytarib yuboriladi
+  const [slots, setSlots] = useState<ComboSlot[]>([]);
+  const [plainGroups, setPlainGroups] = useState<RawSetGroup[]>([]);
+  const slotsReady = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +55,19 @@ export const SetEditorSheet: React.FC<{
     setImageFile(null);
     setImagePreview(initial?.image || null);
     setErrors({});
+    slotsReady.current = false;
+    setSlots([]);
+    setPlainGroups([]);
   }, [open, initial]);
+
+  // Uyalarni katalog yuklangach bir marta tiklaymiz (o'lcham va turkum nomlari katalogdan olinadi)
+  useEffect(() => {
+    if (!open || slotsReady.current || productsLoading || products.length === 0) return;
+    const { slots: s, plain } = splitGroups(initial?.option_groups, products);
+    setSlots(s);
+    setPlainGroups(plain);
+    slotsReady.current = true;
+  }, [open, initial, products, productsLoading]);
 
   useEffect(() => {
     if (!imageFile) return;
@@ -70,18 +89,27 @@ export const SetEditorSheet: React.FC<{
   );
   const missingProducts = selectedItems.filter(([uuid]) => !productByUuid.has(uuid)).length;
   const priceNum = parseInt(price.replace(/\s/g, ''), 10);
+  const totals = useMemo(() => slotsTotals(slots, products), [slots, products]);
+  // Menyu narxi: qat'iy tarkib + har uyaning standart tanlovi
+  const menuTotal = compositionTotal + totals.defaults;
   const savingsPct =
-    compositionTotal > 0 && priceNum > 0 && priceNum < compositionTotal
-      ? Math.round(((compositionTotal - priceNum) / compositionTotal) * 100)
+    menuTotal > 0 && priceNum > 0 && priceNum < menuTotal
+      ? Math.round(((menuTotal - priceNum) / menuTotal) * 100)
       : 0;
+  // Eski backend option_groups qaytarmasa yoki katalog yuklanmagan bo'lsa — uyalarga tegmaymiz
+  const canEditSlots = (!initial?.uuid || initial.option_groups !== undefined) && products.length > 0;
 
   const validate = () => {
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = 'Set nomini kiriting';
     if (!priceNum || priceNum <= 0) e.price = "Narx musbat butun son bo'lishi kerak";
-    const totalQty = selectedItems.reduce((s, [, q]) => s + q, 0);
-    if (selectedItems.length === 0) e.items = `Kamida bitta ${w.product.toLowerCase()} tanlang`;
+    const totalQty = selectedItems.reduce((s, [, q]) => s + q, 0) + slots.length;
+    if (selectedItems.length === 0 && slots.length === 0) e.items = `Kamida bitta ${w.product.toLowerCase()} yoki uya qo'shing`;
     else if (totalQty < 2) e.items = "Set kamida 2 dona mahsulotdan iborat bo'lishi kerak";
+    const names = slots.map((s) => s.name.trim().toLowerCase());
+    if (slots.some((s) => !s.name.trim())) e.slots = 'Har bir uyaga nom bering';
+    else if (new Set(names).size !== names.length) e.slots = "Uya nomlari takrorlanmasin";
+    else if (slots.some((s) => Object.keys(s.choices).length === 0)) e.slots = "Har bir uyada kamida bitta mahsulot belgilang";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -94,6 +122,7 @@ export const SetEditorSheet: React.FC<{
       price: priceNum,
       items: selectedItems.map(([product, quantity]) => ({ product, quantity })),
       is_active: isActive,
+      ...(canEditSlots && slotsReady.current ? { option_groups: groupsPayload(slots, plainGroups, products) } : {}),
     };
     setSaving(true);
     try {
@@ -114,9 +143,9 @@ export const SetEditorSheet: React.FC<{
       open={open}
       onClose={onClose}
       persistent={saving}
-      size="lg"
-      title={initial?.uuid ? 'Setni tahrirlash' : 'Yangi set'}
-      subtitle="Bir nechta mahsulotni bitta narxda sotish"
+      size="xl"
+      title={initial?.uuid ? 'Set / komboni tahrirlash' : 'Yangi set yoki kombo'}
+      subtitle="Bir nechta mahsulotni bitta narxda sotish; kombo uyalarida mijoz o'zi tanlaydi"
       footer={
         <>
           <Button variant="secondary" size="lg" onClick={onClose} disabled={saving} className="md:w-auto w-full">
@@ -164,7 +193,7 @@ export const SetEditorSheet: React.FC<{
         />
 
         {/* Composition */}
-        <Field label={`Tarkibi (${w.products.toLowerCase()})`} required error={errors.items}>
+        <Field label={`Doimiy tarkib — tanlanmaydi (${w.products.toLowerCase()})`} error={errors.items}>
           <ProductPicker
             mode="quantity"
             products={products}
@@ -183,6 +212,20 @@ export const SetEditorSheet: React.FC<{
           </InlineAlert>
         )}
 
+        {/* Kombo uyalari */}
+        {canEditSlots ? (
+          <div className="border-t border-edge pt-4">
+            <ComboSlotsEditor slots={slots} onChange={setSlots} products={products} error={errors.slots} />
+          </div>
+        ) : initial?.uuid && initial.option_groups === undefined ? null : (
+          productsLoading && <InlineAlert tone="info">Kombo uyalari uchun menyu yuklanmoqda…</InlineAlert>
+        )}
+        {plainGroups.length > 0 && (
+          <InlineAlert tone="info">
+            Bu setda {plainGroups.length} ta oddiy variant guruhi bor (masalan ichimlik tanlovi) — ular o'zgarmaydi, Menyu bo'limida tahrirlanadi.
+          </InlineAlert>
+        )}
+
         {/* Price */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
@@ -195,12 +238,23 @@ export const SetEditorSheet: React.FC<{
             error={errors.price}
           />
           <div className="rounded-2xl bg-field px-4 py-3">
-            <div className="text-[12px] text-muted">Tarkib narxi (menyu bo'yicha)</div>
-            <div className="text-[18px] font-black text-ink tracking-tightest">{formatMoney(compositionTotal)}</div>
+            <div className="text-[12px] text-muted">
+              {slots.length > 0 ? "Menyu narxi (standart tanlov bilan)" : "Tarkib narxi (menyu bo'yicha)"}
+            </div>
+            <div className="text-[18px] font-black text-ink tracking-tightest">{formatMoney(menuTotal)}</div>
+            {slots.length > 0 && priceNum > 0 && (
+              <div className="text-[12.5px] text-muted">
+                Mijoz to'laydi: {formatMoney(priceNum + totals.minExtra)}
+                {totals.maxExtra > totals.minExtra ? ` – ${formatMoney(priceNum + totals.maxExtra)}` : ''}
+              </div>
+            )}
+            {totals.missingDefault > 0 && (
+              <div className="text-[12.5px] font-bold text-warning-ink">{totals.missingDefault} ta uyada standart tanlanmagan</div>
+            )}
             {savingsPct > 0 ? (
               <div className="text-[13px] font-bold text-brand">Mijoz {savingsPct}% tejaydi</div>
             ) : priceNum > 0 && compositionTotal > 0 && priceNum >= compositionTotal ? (
-              <div className="text-[13px] font-bold text-warning-ink">Set narxi tarkib narxidan arzon emas</div>
+              <div className="text-[13px] font-bold text-warning-ink">Set narxi menyu narxidan arzon emas</div>
             ) : null}
           </div>
         </div>

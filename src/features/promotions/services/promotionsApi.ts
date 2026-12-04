@@ -21,8 +21,54 @@ export interface SetItem {
   quantity?: number;
 }
 
+/** Server javobidagi variant (kombo maydonlari bilan) */
+export interface RawSetOption {
+  uuid?: string;
+  name?: string;
+  price_delta?: string | number;
+  is_available?: boolean;
+  order?: number;
+  /** Kombo: bog'langan menyu mahsuloti, uning o'lchami, rasm, standart tanlov */
+  product?: string | null;
+  product_option?: string | null;
+  image?: string | null;
+  is_default?: boolean;
+}
+
+export interface RawSetGroup {
+  uuid?: string;
+  name?: string;
+  min_select?: number | string;
+  max_select?: number | string;
+  order?: number;
+  is_active?: boolean;
+  options?: RawSetOption[];
+}
+
+/** PUT shakli (backend OptionGroupInputSerializer) */
+export interface SetGroupPayload {
+  uuid?: string;
+  name: string;
+  min_select: number;
+  max_select: number;
+  order: number;
+  is_active: boolean;
+  options: {
+    uuid?: string;
+    name?: string;
+    price_delta: number;
+    is_available: boolean;
+    order: number;
+    product?: string | null;
+    product_option?: string | null;
+    is_default?: boolean;
+  }[];
+}
+
 export interface ComboSet {
   uuid?: string;
+  /** Kombo uyalari va oddiy variant guruhlari (eski backendda bo'lmasligi mumkin) */
+  option_groups?: RawSetGroup[];
   partner?: string;
   name?: string;
   description?: string;
@@ -55,6 +101,8 @@ export interface SetPayload {
   description?: string;
   price: number;
   items: { product: string; quantity: number }[];
+  /** Berilsa — setning barcha variant guruhlari shu ro'yxat bilan almashtiriladi */
+  option_groups?: SetGroupPayload[];
   is_active: boolean;
   start_date?: string | null;
   end_date?: string | null;
@@ -100,7 +148,7 @@ const toSetBody = (payload: Partial<SetPayload>, image?: File | null) => {
   const fd = new FormData();
   Object.entries(payload).forEach(([k, v]) => {
     if (v === undefined || v === null) return;
-    if (k === 'items') fd.append('items', JSON.stringify(v));
+    if (k === 'items' || k === 'option_groups') fd.append(k, JSON.stringify(v));
     else fd.append(k, typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v));
   });
   fd.append('image', image);

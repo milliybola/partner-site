@@ -38,6 +38,25 @@ export interface FilialStock {
   quantity: number;
 }
 
+/** MilliyMarket: kategoriya xususiyatlari shablonidagi maydon */
+export type AttributeKind = 'TEXT' | 'NUMBER' | 'BOOL' | 'CHOICE';
+export interface AttributeTemplate {
+  uuid: string;
+  name: string;
+  group: string;
+  kind: AttributeKind;
+  unit: string;
+  choices: string[];
+  required: boolean;
+}
+
+/** Tovar xususiyati: `attribute` — shablon maydoni uuid'si (null — sotuvchining o'z qatori) */
+export interface ProductAttribute {
+  attribute: string | null;
+  name: string;
+  value: string;
+}
+
 export interface CatalogProduct {
   uuid?: string;
   id?: number | string;
@@ -60,6 +79,11 @@ export interface CatalogProduct {
   packagings?: ProductPackaging[];
   /** Variantlar (sous, o'lcham, qo'shimcha) — backend `option_groups` */
   option_groups?: OptionGroupInput[];
+  /** MilliyMarket: xususiyatlar, kafolat (oy), qaytarilmaydigan tovar */
+  attributes?: ProductAttribute[];
+  warranty_months?: number | null;
+  warranty_note?: string;
+  non_returnable?: boolean;
   /** SINGLE — oddiy; SET — kombo */
   kind?: 'SINGLE' | 'SET';
   /** Sets/promos contract (D:\Milliy\API_CONTRACT_SETS_PROMOS.md) — only shown when the backend sends it. */
@@ -120,6 +144,12 @@ const mapProduct = (p: any): CatalogProduct => ({
   promotion: p.promotion && typeof p.promotion === 'object' ? p.promotion : null,
   promotion_v2: p.promotion_v2 && typeof p.promotion_v2 === 'object' ? p.promotion_v2 : null,
   kind: p.kind === 'SET' ? 'SET' : 'SINGLE',
+  attributes: Array.isArray(p.attributes)
+    ? p.attributes.map((a: any) => ({ attribute: a.attribute || null, name: String(a.name || ''), value: String(a.value || '') }))
+    : [],
+  warranty_months: p.warranty_months == null ? null : Number(p.warranty_months),
+  warranty_note: p.warranty_note || '',
+  non_returnable: !!p.non_returnable,
   option_groups: Array.isArray(p.option_groups)
     ? p.option_groups.map((g: any, gi: number) => ({
         uuid: g.uuid,
@@ -254,6 +284,35 @@ export const catalogApi = {
 
   savePackagings: async (uuid: string, packagings: ProductPackaging[]) => {
     await apiClient.put(`products/${uuid}/packagings/`, { packagings });
+  },
+
+  /** MilliyMarket: kategoriya xususiyatlari shabloni (ota kategoriyaniki ham) */
+  getAttributeTemplate: async (baseCategoryUuid: string): Promise<AttributeTemplate[]> => {
+    const res = await apiClient.get(`base-categories/${baseCategoryUuid}/attributes/`);
+    const raw = res.data?.data?.attributes || [];
+    return Array.isArray(raw)
+      ? raw.map((a: any) => ({
+          uuid: a.uuid,
+          name: a.name,
+          group: a.group || '',
+          kind: (['TEXT', 'NUMBER', 'BOOL', 'CHOICE'].includes(a.kind) ? a.kind : 'TEXT') as AttributeKind,
+          unit: a.unit || '',
+          choices: Array.isArray(a.choices) ? a.choices.map(String) : [],
+          required: !!a.required,
+        }))
+      : [];
+  },
+
+  /** MilliyMarket: xususiyatlarni to'liq almashtiradi (bo'sh qiymatlar saqlanmaydi) */
+  saveAttributes: async (uuid: string, attributes: ProductAttribute[]) => {
+    await apiClient.put(`products/${uuid}/attributes/`, { attributes });
+  },
+
+  /** Do'kon yo'nalishi (MARKET — MilliyMarket sotuvchisi) va qaytarish qoidasi */
+  getShopInfo: async (): Promise<{ shop_kind: string; return_days: number | null; return_note: string }> => {
+    const res = await apiClient.get('partner/me/');
+    const d = res.data?.data || res.data || {};
+    return { shop_kind: d.shop_kind || 'GROCERY', return_days: d.return_days ?? null, return_note: d.return_note || '' };
   },
 
   deleteProduct: async (uuid: string) => {

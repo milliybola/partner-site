@@ -112,6 +112,13 @@ const ProductCard: React.FC<{
   );
 };
 
+/** Do'kon qaytarish qoidasi — mahsulot formasidagi eslatma uchun */
+const returnRuleText = (info: { return_days: number | null; return_note: string } | null): string | null => {
+  if (!info || info.return_days == null) return null;
+  if (info.return_days === 0) return 'qaytarilmaydi';
+  return `${info.return_days} kun ichida${info.return_note ? ` (${info.return_note})` : ''}`;
+};
+
 /* ------------------------------------------------------------------- Page */
 const CatalogPage: React.FC = () => {
   const toast = useToast();
@@ -120,6 +127,20 @@ const CatalogPage: React.FC = () => {
   const isManager = isManagerFn(partner);
   const isShop = isShopFn(partner);
   const w = wording(partner);
+
+  // MilliyMarket sotuvchisi (yo'nalish sessiyada bo'lmasligi mumkin — eski kirish) va qaytarish qoidasi
+  const [shopInfo, setShopInfo] = useState<{ shop_kind: string; return_days: number | null; return_note: string } | null>(null);
+  useEffect(() => {
+    if (!isShop) return;
+    let cancelled = false;
+    catalogApi
+      .getShopInfo()
+      .then((info) => !cancelled && setShopInfo(info))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isShop]);
 
   // Filial rejimi: tugma taomni faqat shu filialda yoqadi/o'chiradi.
   // Menejer — doim o'z filiali (backend aniqlaydi). Ega — yuqorida filial tanlansa (bir nechta faol filial bo'lsa).
@@ -309,6 +330,7 @@ const CatalogPage: React.FC = () => {
         if (extras.stocks && extras.stocks.length > 0) await catalogApi.saveStock(uuid, extras.stocks);
         // Variantlar: tahrirlashda bo'sh ro'yxat ham yuboriladi (hammasi o'chirilgan bo'lishi mumkin)
         if (extras.optionGroups && (extras.optionGroups.length > 0 || selectedProduct?.uuid)) await catalogApi.saveOptionGroups(uuid, extras.optionGroups);
+        if (extras.attributes && (extras.attributes.length > 0 || selectedProduct?.uuid)) await catalogApi.saveAttributes(uuid, extras.attributes);
       } catch (err) {
         toast.error(getErrorMessage(err, `${w.product} saqlandi, lekin qadoq/qoldiq/variantlar saqlanmadi. Tahrirlab qayta urinib ko'ring.`));
       }
@@ -682,8 +704,10 @@ const CatalogPage: React.FC = () => {
         onSave={handleSaveProduct}
         product={selectedProduct}
         isShop={isShop}
+        isMarket={shopInfo?.shop_kind === 'MARKET'}
+        returnRule={returnRuleText(shopInfo)}
         defaultCategoryId={activeCategory?.id}
-        categories={categories.map((c) => ({ id: c.id, name: c.name, uuid: c.uuid }))}
+        categories={categories.map((c) => ({ id: c.id, name: c.name, uuid: c.uuid, baseCategoryUuid: c.baseCategoryUuid }))}
       />
 
       <MenuImportSheet open={importOpen} onClose={() => setImportOpen(false)} onDone={() => fetchCatalogData(true)} />

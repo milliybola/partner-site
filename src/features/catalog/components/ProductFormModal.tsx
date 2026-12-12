@@ -6,7 +6,10 @@ import { formatMoney } from '../../../core/lib/format';
 import { wording } from '../../../core/lib/session';
 import { filialApi } from '../../orders/services/filialApi';
 import { catalogApi } from '../services/catalogApi';
-import type { OptionGroupInput, ProductPackaging, ProductUnit } from '../services/catalogApi';
+import type { AttributeTemplate, OptionGroupInput, ProductAttribute, ProductPackaging, ProductUnit } from '../services/catalogApi';
+import { MarketFields } from './MarketFields';
+import { DESCRIPTION_MAX, emptyMarket, marketAttributes, marketFromProduct, validateMarket } from './marketForm';
+import type { MarketState } from './marketForm';
 import { OptionGroupsEditor, groupsToRows, rowsToGroups, validateGroups } from './OptionGroupsEditor';
 import type { GroupRow } from './OptionGroupsEditor';
 
@@ -29,6 +32,11 @@ export interface ProductData {
   brand?: string;
   packagings?: ProductPackaging[];
   option_groups?: OptionGroupInput[];
+  /** MilliyMarket */
+  attributes?: ProductAttribute[];
+  warranty_months?: number | null;
+  warranty_note?: string;
+  non_returnable?: boolean;
 }
 
 /** Asosiy formadan tashqari saqlanadiganlar (do'kon): qadoqlar va filiallar bo'yicha qoldiq. */
@@ -37,6 +45,8 @@ export interface ProductExtras {
   stocks?: Array<{ filial: string; quantity: number }>;
   /** Restoran: variantlar (sous, o'lcham, qo'shimcha) */
   optionGroups?: OptionGroupInput[];
+  /** MilliyMarket: xususiyatlar (to'liq almashtiriladi) */
+  attributes?: ProductAttribute[];
 }
 
 interface ProductFormModalProps {
@@ -45,9 +55,13 @@ interface ProductFormModalProps {
   /** Must throw on failure so the sheet stays open and shows the error. */
   onSave: (formData: FormData, extras?: ProductExtras) => Promise<void>;
   product?: ProductData | null;
-  categories: Array<{ id: number | string; name: string; uuid: string }>;
+  categories: Array<{ id: number | string; name: string; uuid: string; baseCategoryUuid?: string }>;
   defaultCategoryId?: number | string;
   isShop?: boolean;
+  /** MilliyMarket sotuvchisi: xususiyatlar, kafolat, qaytarish bloklari */
+  isMarket?: boolean;
+  /** Do'kon qaytarish qoidasi matni (masalan «10 kun ichida») — formada eslatma */
+  returnRule?: string | null;
 }
 
 interface PackRow {
@@ -70,7 +84,7 @@ const unitText = (u: ProductUnit) => (u === 'KG' ? 'kg' : 'dona');
 let rowSeq = 0;
 const nextKey = () => `r${++rowSeq}`;
 
-const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, onSave, product, categories, defaultCategoryId, isShop }) => {
+const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, onSave, product, categories, defaultCategoryId, isShop, isMarket, returnRule }) => {
   const w = wording();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -98,9 +112,17 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
   // Restoran: variantlar (sous, o'lcham, qo'shimcha)
   const [groups, setGroups] = useState<GroupRow[]>([]);
 
+  // MilliyMarket: kategoriya shabloni va xususiyatlar
+  const [market, setMarket] = useState<MarketState>(emptyMarket);
+  const [loadedTemplate, setLoadedTemplate] = useState<{ base: string; rows: AttributeTemplate[] }>({ base: '', rows: [] });
+  const baseUuid = categories.find((c) => String(c.id) === category)?.baseCategoryUuid || '';
+  const template = baseUuid && loadedTemplate.base === baseUuid ? loadedTemplate.rows : [];
+  const templateLoading = !!baseUuid && loadedTemplate.base !== baseUuid;
+
   useEffect(() => {
     if (!isOpen) return;
     setGroups(groupsToRows(product?.option_groups));
+    setMarket(product ? marketFromProduct(product, []) : emptyMarket());
     if (product) {
       setName(product.name);
       setDescription(product.description || '');
@@ -178,6 +200,33 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
     };
   }, [isOpen, isShop, product?.uuid]);
 
+  // MilliyMarket: turkum tanlanganda (yoki tahrirlash ochilganda) shablon yuklanadi, saqlangan qiymatlar joylanadi
+  useEffect(() => {
+    if (!isOpen || !isMarket || !baseUuid) return;
+    let cancelled = false;
+    const previous = loadedTemplate.rows;
+    catalogApi
+      .getAttributeTemplate(baseUuid)
+      .catch(() => [] as AttributeTemplate[])
+      .then((t) => {
+        if (cancelled) return;
+        setLoadedTemplate({ base: baseUuid, rows: t });
+        setMarket((m) => {
+          // Tahrirlash ochilganda — tovarning saqlangani; turkum almashsa — nomi mos qiymatlar yangi shablonga ko'chadi
+          if (product && String(product.category ?? '') === category) return marketFromProduct(product, t);
+          const moved = marketFromProduct(
+            { attributes: marketAttributes(m, previous), warranty_months: Number(m.warranty) || null, warranty_note: m.warrantyNote, non_returnable: m.nonReturnable },
+            t,
+          );
+          return { ...moved, custom: [...moved.custom, ...m.custom.filter((c) => !c.name.trim() && !c.value.trim())] };
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isMarket, baseUuid, product?.uuid]);
+
   // Revoke object URLs for picked files
   useEffect(() => {
     return () => {
@@ -246,6 +295,10 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
       const groupError = validateGroups(groups);
       if (groupError) e.options = groupError;
     }
+    if (isMarket) {
+      const marketError = validateMarket(market, template);
+      if (marketError) e.market = marketError;
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -273,6 +326,11 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
       formData.append('barcode', barcode.trim());
       formData.append('sku', sku.trim());
       formData.append('brand', brand.trim());
+      if (isMarket) {
+        formData.append('warranty_months', market.warranty);
+        formData.append('warranty_note', market.warranty ? market.warrantyNote.trim() : '');
+        formData.append('non_returnable', String(market.nonReturnable));
+      }
       extras = {
         packagings: packs.map((r, i) => ({
           uuid: r.uuid,
@@ -283,6 +341,7 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
           order: i,
         })) as ProductPackaging[],
         stocks: stocks.map((r) => ({ filial: r.filial, quantity: Number(r.quantity) })),
+        attributes: isMarket ? marketAttributes(market, template) : undefined,
       };
     } else {
       extras = { optionGroups: rowsToGroups(groups) };
@@ -396,9 +455,31 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
           label="Tavsif"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder={isShop ? 'Hajmi, ishlab chiqaruvchi...' : "Tarkibi: mol go'shti, pishloq, pomidor..."}
-          rows={3}
+          placeholder={
+            isMarket
+              ? "Tovar nima uchun yaxshi, qanday ishlatiladi, qutida nima bor. Sarlavha uchun qator boshiga # , ro'yxat uchun • qo'ying."
+              : isShop
+                ? 'Hajmi, ishlab chiqaruvchi...'
+                : "Tarkibi: mol go'shti, pishloq, pomidor..."
+          }
+          rows={isMarket ? 8 : 3}
+          maxLength={isMarket ? DESCRIPTION_MAX : undefined}
+          hint={isMarket ? `${description.length} / ${DESCRIPTION_MAX}` : undefined}
         />
+
+        {isMarket && (
+          <MarketFields
+            state={market}
+            onChange={setMarket}
+            template={template}
+            templateLoading={templateLoading}
+            categoryChosen={!!baseUuid}
+            brand={brand}
+            description={description}
+            returnRule={returnRule ?? null}
+            error={errors.market}
+          />
+        )}
 
         {isShop && (
           <>

@@ -12,6 +12,7 @@ import {
   LoadingState,
   MobileActionBar,
   PageHeader,
+  Select,
   SettingRow,
   Switch,
   Textarea,
@@ -39,6 +40,9 @@ interface ProfileForm {
   freeDeliveryThreshold: string;
   deliveryTimeMinutes: string;
   maxActiveOrders: string;
+  /** MilliyMarket qaytarish qoidasi: '' — ko'rsatilmaydi, 0 — qaytarilmaydi, N — N kun ichida */
+  returnDays: string;
+  returnNote: string;
   isOpen: boolean;
   hours: WorkingHours;
 }
@@ -57,6 +61,8 @@ const toForm = (p: any): ProfileForm => ({
   freeDeliveryThreshold: p?.free_delivery_threshold != null ? String(parseFloat(p.free_delivery_threshold) || 0) : '0',
   deliveryTimeMinutes: p?.delivery_time_minutes != null ? String(p.delivery_time_minutes) : '30',
   maxActiveOrders: p?.max_active_orders != null ? String(p.max_active_orders) : '3',
+  returnDays: p?.return_days != null ? String(p.return_days) : '',
+  returnNote: p?.return_note || '',
   isOpen: p?.is_open !== undefined ? !!p.is_open : true,
   hours: normalizeHours(p?.opening_hours, { sat: false, sun: false }),
 });
@@ -219,6 +225,10 @@ const ProfilePage: React.FC = () => {
     if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) e.deliveryTimeMinutes = "Yetkazish vaqti 5 dan 240 daqiqagacha butun son bo'lsin";
     const trip = Number(form.maxActiveOrders);
     if (!Number.isInteger(trip) || trip < 1 || trip > 4) e.maxActiveOrders = "Reysdagi buyurtmalar soni 1 dan 4 gacha bo'lsin";
+    if (form.returnDays !== '') {
+      const rd = Number(form.returnDays);
+      if (!Number.isInteger(rd) || rd < 0 || rd > 60) e.returnDays = "Qaytarish muddati 0 dan 60 kungacha bo'lsin";
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -246,6 +256,10 @@ const ProfilePage: React.FC = () => {
       fd.append('free_delivery_threshold', form.freeDeliveryThreshold || '0');
       if (form.deliveryTimeMinutes) fd.append('delivery_time_minutes', form.deliveryTimeMinutes);
       if (form.maxActiveOrders) fd.append('max_active_orders', form.maxActiveOrders);
+      if (profile?.shop_kind === 'MARKET') {
+        fd.append('return_days', form.returnDays);
+        fd.append('return_note', form.returnNote.trim());
+      }
       fd.append('partner_type', profile?.partner_type || getPartner()?.partner_type || 'RESTAURANT');
       fd.append('is_open', form.isOpen ? 'true' : 'false');
       if (form.lat) fd.append('location_lat', form.lat);
@@ -497,6 +511,41 @@ const ProfilePage: React.FC = () => {
                 hint={ro ? 'ta' : "1–4 · kuryer birga olib ketadigan buyurtmalar soni (yo'l-yo'lakay yetkazish)"}
               />
             </div>
+            {profile?.shop_kind === 'MARKET' && (
+              <div className="mt-4 rounded-2xl border border-edge p-4">
+                <div className="text-[14px] font-extrabold text-ink">Qaytarish qoidasi (MilliyMarket)</div>
+                <p className="text-[12px] text-muted mt-0.5 mb-3">
+                  Mijoz tovar sahifasida ko'radi. Alohida tovarni formada «qaytarilmaydi» deb belgilash mumkin.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-4">
+                  <Select
+                    label="Muddat"
+                    value={form.returnDays}
+                    disabled={ro}
+                    error={errors.returnDays}
+                    onChange={(e) => set('returnDays', e.target.value)}
+                  >
+                    <option value="">Ko'rsatilmasin</option>
+                    <option value="0">Qaytarilmaydi</option>
+                    {['3', '7', '10', '14'].includes(form.returnDays) || form.returnDays === '' || form.returnDays === '0' ? null : (
+                      <option value={form.returnDays}>{form.returnDays} kun ichida</option>
+                    )}
+                    <option value="3">3 kun ichida</option>
+                    <option value="7">7 kun ichida</option>
+                    <option value="10">10 kun ichida</option>
+                    <option value="14">14 kun ichida</option>
+                  </Select>
+                  <Input
+                    label="Shart"
+                    value={form.returnNote}
+                    disabled={ro || form.returnDays === '' || form.returnDays === '0'}
+                    maxLength={300}
+                    onChange={(e) => set('returnNote', e.target.value)}
+                    placeholder="Qadoq va yorliqlar saqlangan bo'lsa"
+                  />
+                </div>
+              </div>
+            )}
             {Array.isArray(profile?.cuisines) && profile.cuisines.length > 0 && (
               <div className="mt-4">
                 <div className="text-[13px] font-semibold text-ink mb-1.5">Restoran turi</div>

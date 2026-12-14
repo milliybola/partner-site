@@ -95,6 +95,7 @@ const ProductCard: React.FC<{
                   {product.stock > 0 ? `Qoldiq: ${product.stock} ${product.unit === 'KG' ? 'kg' : 'dona'}` : 'Tugagan'}
                 </Badge>
               )}
+              {!!product.variant_count && product.variant_count > 1 && <Badge tone="neutral">{product.variant_count} ta variant</Badge>}
               {isShop && product.packagings && product.packagings.length > 0 && (
                 <Badge>{product.packagings.map((k) => k.name).join(', ')}</Badge>
               )}
@@ -331,6 +332,16 @@ const CatalogPage: React.FC = () => {
         // Variantlar: tahrirlashda bo'sh ro'yxat ham yuboriladi (hammasi o'chirilgan bo'lishi mumkin)
         if (extras.optionGroups && (extras.optionGroups.length > 0 || selectedProduct?.uuid)) await catalogApi.saveOptionGroups(uuid, extras.optionGroups);
         if (extras.attributes && (extras.attributes.length > 0 || selectedProduct?.uuid)) await catalogApi.saveAttributes(uuid, extras.attributes);
+        // MilliyMarket variantlari: har biri alohida tovar; rasmlar 1-o'q (rang) bo'yicha shu rangdagi hamma variantga
+        if (extras.variants && (extras.variants.payload.axes.length > 0 || extras.variants.hadVariants)) {
+          const { payload, images } = extras.variants;
+          const saved = await catalogApi.saveVariants(uuid, payload.axes, payload.variants);
+          const axis = saved.axes[0];
+          for (const [value, file] of Object.entries(images)) {
+            const targets = saved.variants.filter((v) => axis && String(v.values[axis] || '').toLowerCase() === value.toLowerCase());
+            for (const v of targets) if (v.uuid) await catalogApi.setProductImage(v.uuid, file);
+          }
+        }
       } catch (err) {
         toast.error(getErrorMessage(err, `${w.product} saqlandi, lekin qadoq/qoldiq/variantlar saqlanmadi. Tahrirlab qayta urinib ko'ring.`));
       }

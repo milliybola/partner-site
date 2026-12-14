@@ -57,6 +57,25 @@ export interface ProductAttribute {
   value: string;
 }
 
+/** MilliyMarket varianti (rang, o'lcham): har biri alohida tovar — o'z narxi, qoldig'i, artikuli */
+export interface ProductVariant {
+  uuid?: string;
+  is_main?: boolean;
+  values: Record<string, string>;
+  price: number;
+  sale_price: number | null;
+  stock: number;
+  sku: string;
+  barcode: string;
+  image?: string | null;
+}
+
+export interface VariantsData {
+  axes: string[];
+  title: string;
+  variants: ProductVariant[];
+}
+
 export interface CatalogProduct {
   uuid?: string;
   id?: number | string;
@@ -84,6 +103,12 @@ export interface CatalogProduct {
   warranty_months?: number | null;
   warranty_note?: string;
   non_returnable?: boolean;
+  /** MilliyMarket variantlari: guruh = asosiy tovar uuid'i; ro'yxatda faqat asosiy ko'rinadi */
+  variant_group?: string | null;
+  variant_title?: string;
+  variant_axes?: string[];
+  /** Asosiy tovar kartasi uchun: nechta variant va ularning jami qoldig'i */
+  variant_count?: number;
   /** SINGLE — oddiy; SET — kombo */
   kind?: 'SINGLE' | 'SET';
   /** Sets/promos contract (D:\Milliy\API_CONTRACT_SETS_PROMOS.md) — only shown when the backend sends it. */
@@ -150,6 +175,9 @@ const mapProduct = (p: any): CatalogProduct => ({
   warranty_months: p.warranty_months == null ? null : Number(p.warranty_months),
   warranty_note: p.warranty_note || '',
   non_returnable: !!p.non_returnable,
+  variant_group: p.variant_group || null,
+  variant_title: p.variant_title || '',
+  variant_axes: Array.isArray(p.variant_axes) ? p.variant_axes.map(String) : [],
   option_groups: Array.isArray(p.option_groups)
     ? p.option_groups.map((g: any, gi: number) => ({
         uuid: g.uuid,
@@ -171,6 +199,37 @@ const mapProduct = (p: any): CatalogProduct => ({
 
 const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
 
+/** Variantlar ro'yxatda bitta tovar: asosiysi qoladi (sarlavha bilan), qoldiq — jami */
+const collapseVariants = (products: CatalogProduct[]): CatalogProduct[] => {
+  const groups = new Map<string, CatalogProduct[]>();
+  for (const p of products) if (p.variant_group) groups.set(p.variant_group, [...(groups.get(p.variant_group) || []), p]);
+  return products
+    .filter((p) => !p.variant_group || p.variant_group === p.uuid)
+    .map((p) => {
+      const members = p.variant_group ? groups.get(p.variant_group) || [p] : null;
+      if (!members) return p;
+      const stocks = members.map((m) => m.stock).filter((s): s is number => s !== null && s !== undefined);
+      return {
+        ...p,
+        name: p.variant_title || p.name,
+        variant_count: members.length,
+        stock: stocks.length ? stocks.reduce((a, b) => a + b, 0) : p.stock,
+      };
+    });
+};
+
+const toVariant = (v: any): ProductVariant => ({
+  uuid: v.uuid,
+  is_main: !!v.is_main,
+  values: v.values && typeof v.values === 'object' ? v.values : {},
+  price: Math.round(parseFloat(v.price || '0')),
+  sale_price: v.sale_price == null ? null : Math.round(parseFloat(v.sale_price)),
+  stock: Number(v.stock || 0),
+  sku: v.sku || '',
+  barcode: v.barcode || '',
+  image: v.image || null,
+});
+
 export const catalogApi = {
   getCategories: async (partnerUuid: string): Promise<CatalogCategory[]> => {
     // manage=1 — hamkorning o'z katalogi: barcha filiallarda o'chirilgan taomlar ham ko'rinadi
@@ -184,7 +243,7 @@ export const catalogApi = {
           name: c.category_details?.name || c.name || "Nomi yo'q",
           is_active: !!c.is_active,
           is_kitchen: c.is_kitchen !== false,
-          products: Array.isArray(c.products) ? c.products.map(mapProduct) : [],
+          products: Array.isArray(c.products) ? collapseVariants(c.products.map(mapProduct)) : [],
         }))
       : [];
   },
@@ -313,6 +372,27 @@ export const catalogApi = {
     const res = await apiClient.get('partner/me/');
     const d = res.data?.data || res.data || {};
     return { shop_kind: d.shop_kind || 'GROCERY', return_days: d.return_days ?? null, return_note: d.return_note || '' };
+  },
+
+  /** MilliyMarket variantlari (o'qlar va har bir variant) */
+  getVariants: async (uuid: string): Promise<VariantsData> => {
+    const res = await apiClient.get(`products/${uuid}/variants/`);
+    const d = res.data?.data || {};
+    return { axes: Array.isArray(d.axes) ? d.axes : [], title: d.title || '', variants: (d.variants || []).map(toVariant) };
+  },
+
+  /** Variantlarni to'liq almashtiradi (axes=[] — variantlar olib tashlanadi). Saqlangan holatni qaytaradi. */
+  saveVariants: async (uuid: string, axes: string[], variants: ProductVariant[]): Promise<VariantsData> => {
+    const res = await apiClient.put(`products/${uuid}/variants/`, { axes, variants });
+    const d = res.data?.data || {};
+    return { axes: d.axes || [], title: d.title || '', variants: (d.variants || []).map(toVariant) };
+  },
+
+  /** Tovar rasmini almashtiradi (variant rasmi — rang bo'yicha) */
+  setProductImage: async (uuid: string, file: File) => {
+    const data = new FormData();
+    data.append('uploaded_images', file);
+    await apiClient.patch(`products/${uuid}/`, data, multipart);
   },
 
   deleteProduct: async (uuid: string) => {

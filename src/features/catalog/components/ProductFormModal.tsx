@@ -11,6 +11,9 @@ import { MarketFields } from './MarketFields';
 import { DESCRIPTION_MAX, emptyMarket, marketAttributes, marketFromProduct, validateMarket } from './marketForm';
 import type { MarketState } from './marketForm';
 import { OptionGroupsEditor, groupsToRows, rowsToGroups, validateGroups } from './OptionGroupsEditor';
+import { VariantsEditor } from './VariantsEditor';
+import { emptyVariants, enabledCombos, hasVariants, rowOf, validateVariants, variantsFromApi, variantsPayload } from './variantForm';
+import type { VariantState } from './variantForm';
 import type { GroupRow } from './OptionGroupsEditor';
 
 export interface ProductData {
@@ -47,6 +50,8 @@ export interface ProductExtras {
   optionGroups?: OptionGroupInput[];
   /** MilliyMarket: xususiyatlar (to'liq almashtiriladi) */
   attributes?: ProductAttribute[];
+  /** MilliyMarket variantlari: axes=[] va hadVariants — variantlar olib tashlanadi */
+  variants?: { payload: ReturnType<typeof variantsPayload>; images: Record<string, File>; hadVariants: boolean };
 }
 
 interface ProductFormModalProps {
@@ -119,9 +124,14 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
   const template = baseUuid && loadedTemplate.base === baseUuid ? loadedTemplate.rows : [];
   const templateLoading = !!baseUuid && loadedTemplate.base !== baseUuid;
 
+  // MilliyMarket variantlari (rang, o'lcham) — har biri alohida tovar
+  const [variants, setVariants] = useState<VariantState>(emptyVariants);
+  const variantsOn = !!isMarket && hasVariants(variants);
+
   useEffect(() => {
     if (!isOpen) return;
     setGroups(groupsToRows(product?.option_groups));
+    setVariants(emptyVariants());
     setMarket(product ? marketFromProduct(product, []) : emptyMarket());
     if (product) {
       setName(product.name);
@@ -227,6 +237,21 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isMarket, baseUuid, product?.uuid]);
 
+  // MilliyMarket: tahrirlashda mavjud variantlar yuklanadi
+  useEffect(() => {
+    if (!isOpen || !isMarket || !product?.uuid) return;
+    let cancelled = false;
+    catalogApi
+      .getVariants(product.uuid)
+      .then((d) => {
+        if (!cancelled) setVariants(variantsFromApi(d));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isMarket, product?.uuid]);
+
   // Revoke object URLs for picked files
   useEffect(() => {
     return () => {
@@ -258,7 +283,7 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = 'Nomini kiriting';
     const n = Number(price);
-    if (!price || !Number.isFinite(n) || n <= 0) e.price = "Narx 0 dan katta bo'lishi kerak";
+    if (!variantsOn && (!price || !Number.isFinite(n) || n <= 0)) e.price = "Narx 0 dan katta bo'lishi kerak";
     if (!category) e.category = 'Turkumni tanlang';
 
     if (isShop) {
@@ -284,7 +309,7 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
         names.add(key);
         if (e.packs) break;
       }
-      for (const row of stocks) {
+      for (const row of variantsOn ? [] : stocks) {
         const q = Number(row.quantity);
         if (row.quantity === '' || !Number.isFinite(q) || q < 0) e.stock = `«${row.name}»: qoldiq 0 yoki undan katta son bo‘lishi kerak`;
         else if (unit === 'PIECE' && !Number.isInteger(q)) e.stock = `«${row.name}»: dona hisobida qoldiq butun son bo‘lishi kerak`;
@@ -298,6 +323,8 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
     if (isMarket) {
       const marketError = validateMarket(market, template);
       if (marketError) e.market = marketError;
+      const variantError = validateVariants(variants);
+      if (variantError) e.variants = variantError;
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -310,7 +337,9 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
     const formData = new FormData();
     formData.append('name', name.trim());
     formData.append('description', description.trim());
-    formData.append('price', String(Math.round(Number(price))));
+    // Variantli tovar: asosiy tovar narxi — birinchi variantniki (aniq qiymatlarni variantlar endpointi yozadi)
+    const firstVariant = variantsOn ? enabledCombos(variants)[0] : null;
+    formData.append('price', String(Math.round(Number(firstVariant ? rowOf(variants, firstVariant).price : price))));
     formData.append('category', category);
     formData.append('is_available', String(isAvailable));
     formData.append('is_active', String(isActive));
@@ -340,8 +369,12 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
           barcode: r.barcode.trim(),
           order: i,
         })) as ProductPackaging[],
-        stocks: stocks.map((r) => ({ filial: r.filial, quantity: Number(r.quantity) })),
+        stocks: variantsOn ? undefined : stocks.map((r) => ({ filial: r.filial, quantity: Number(r.quantity) })),
         attributes: isMarket ? marketAttributes(market, template) : undefined,
+        variants:
+          isMarket && (variantsOn || variants.hadVariants)
+            ? { payload: variantsPayload(variants, product?.uuid), images: variants.images, hadVariants: variants.hadVariants }
+            : undefined,
       };
     } else {
       extras = { optionGroups: rowsToGroups(groups) };
@@ -427,18 +460,22 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input
-            label={isShop ? `Narxi (so'm / 1 ${unitText(unit)})` : "Narxi (so'm)"}
-            required
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={price}
-            onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ''))}
-            placeholder="25000"
-            error={errors.price}
-            hint={price && Number(price) > 0 ? formatMoney(price) : undefined}
-          />
+          {variantsOn ? (
+            <div className="rounded-xl bg-field px-3 py-2.5 text-[13px] text-muted self-end">Narx, qoldiq va artikul — har bir variantda (pastda)</div>
+          ) : (
+            <Input
+              label={isShop ? `Narxi (so'm / 1 ${unitText(unit)})` : "Narxi (so'm)"}
+              required
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={price}
+              onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ''))}
+              placeholder="25000"
+              error={errors.price}
+              hint={price && Number(price) > 0 ? formatMoney(price) : undefined}
+            />
+          )}
           <Select label="Turkum" required value={category} onChange={(e) => setCategory(e.target.value)} error={errors.category}>
             <option value="" disabled>
               Turkumni tanlang
@@ -480,6 +517,8 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
             error={errors.market}
           />
         )}
+
+        {isMarket && <VariantsEditor state={variants} onChange={setVariants} error={errors.variants} />}
 
         {isShop && (
           <>
@@ -523,8 +562,12 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
                 )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Input label="Shtrix-kod" value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="4780001234567" maxLength={64} />
-                <Input label="SKU" value={sku} onChange={(e) => setSku(e.target.value)} placeholder="COLA-1L" maxLength={64} />
+                {!variantsOn && (
+                  <>
+                    <Input label="Shtrix-kod" value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="4780001234567" maxLength={64} />
+                    <Input label="SKU" value={sku} onChange={(e) => setSku(e.target.value)} placeholder="COLA-1L" maxLength={64} />
+                  </>
+                )}
                 <Input label="Brend" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Coca-Cola" maxLength={100} />
               </div>
             </div>
@@ -582,37 +625,39 @@ const ProductFormModal: React.FC<ProductFormModalProps> = ({ isOpen, onClose, on
               {errors.packs && <p className="text-[12px] font-medium text-danger-ink">{errors.packs}</p>}
             </div>
 
-            {/* Qoldiq */}
-            <div className="rounded-2xl border border-edge p-4 space-y-3">
-              <div>
-                <h3 className="text-[14px] font-extrabold text-ink">Qoldiq ({unitText(unit)})</h3>
-                <p className="text-[12px] text-muted mt-0.5">Har filialdagi ombor qoldig'i. 0 bo'lsa mijozga «Tugagan» ko'rinadi.</p>
-              </div>
-              {stockLoading ? (
-                <p className="text-[13px] text-muted">Yuklanmoqda…</p>
-              ) : stocks.length === 0 ? (
-                <p className="text-[13px] text-muted">Faol filial topilmadi.</p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {stocks.map((row) => (
-                    <Input
-                      key={row.filial}
-                      label={row.name}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step={unit === 'KG' ? '0.1' : '1'}
-                      value={row.quantity}
-                      onChange={(e) =>
-                        setStocks((rows) => rows.map((r) => (r.filial === row.filial ? { ...r, quantity: e.target.value } : r)))
-                      }
-                      placeholder="0"
-                    />
-                  ))}
+            {/* Qoldiq (variantli tovarda — har variantda) */}
+            {!variantsOn && (
+              <div className="rounded-2xl border border-edge p-4 space-y-3">
+                <div>
+                  <h3 className="text-[14px] font-extrabold text-ink">Qoldiq ({unitText(unit)})</h3>
+                  <p className="text-[12px] text-muted mt-0.5">Har filialdagi ombor qoldig'i. 0 bo'lsa mijozga «Tugagan» ko'rinadi.</p>
                 </div>
-              )}
+                {stockLoading ? (
+                  <p className="text-[13px] text-muted">Yuklanmoqda…</p>
+                ) : stocks.length === 0 ? (
+                  <p className="text-[13px] text-muted">Faol filial topilmadi.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {stocks.map((row) => (
+                      <Input
+                        key={row.filial}
+                        label={row.name}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step={unit === 'KG' ? '0.1' : '1'}
+                        value={row.quantity}
+                        onChange={(e) =>
+                          setStocks((rows) => rows.map((r) => (r.filial === row.filial ? { ...r, quantity: e.target.value } : r)))
+                        }
+                        placeholder="0"
+                      />
+                    ))}
+                  </div>
+                )}
               {errors.stock && <p className="text-[12px] font-medium text-danger-ink">{errors.stock}</p>}
             </div>
+            )}
           </>
         )}
 

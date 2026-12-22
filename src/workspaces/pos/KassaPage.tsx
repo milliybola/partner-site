@@ -8,6 +8,8 @@ import { BillPanel } from './components/BillPanel';
 import { ServiceLane } from './components/ServiceLane';
 import { CommandPalette } from './components/CommandPalette';
 import { computeJobs } from './lib/nextJob';
+import { useSendToKitchen } from './lib/useSendToKitchen';
+import type { PendingLine } from './lib/useSendToKitchen';
 import type { Job } from './lib/nextJob';
 import { TableOrderModal } from '../../features/tables/components/TableOrderModal';
 import type { TableModel } from '../../features/tables/services/tablesApi';
@@ -66,6 +68,41 @@ const KassaPage: React.FC = () => {
 
   const [modal, setModal] = useState<{ table: TableModel; preset?: { product_uuid: string; quantity: number }[] } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Yuborilmagan taomlar — har stol uchun alohida (stol almashtirilsa yo'qolmaydi) */
+  const [pendingMap, setPendingMap] = useState<Record<string, PendingLine[]>>({});
+  const pending = (selectedUuid && pendingMap[selectedUuid]) || [];
+  const [sending, setSending] = useState(false);
+  /** To'lov paneli qaysi stol uchun ochiq */
+  const [payFor, setPayFor] = useState<string | null>(null);
+  const payMode = !!selectedUuid && payFor === selectedUuid;
+  const sendToKitchen = useSendToKitchen();
+
+  const addPending = (tableUuid: string, lines: PendingLine[]) =>
+    setPendingMap((m) => {
+      const cur = [...(m[tableUuid] ?? [])];
+      for (const l of lines) {
+        const i = cur.findIndex((x) => x.product.uuid === l.product.uuid);
+        if (i >= 0) cur[i] = { ...cur[i], qty: cur[i].qty + l.qty };
+        else cur.push(l);
+      }
+      return { ...m, [tableUuid]: cur };
+    });
+  const setPendingQty = (tableUuid: string, productUuid: string, qty: number) =>
+    setPendingMap((m) => ({
+      ...m,
+      [tableUuid]: (m[tableUuid] ?? []).flatMap((x) => (x.product.uuid !== productUuid ? [x] : qty > 0 ? [{ ...x, qty }] : [])),
+    }));
+  const sendPending = async () => {
+    if (!selected || !pending.length || sending) return;
+    const tbl = selected;
+    setSending(true);
+    const ok = await sendToKitchen(tbl, pending);
+    setSending(false);
+    if (ok) {
+      setPendingMap((m) => ({ ...m, [tbl.uuid]: [] }));
+      refresh();
+    }
+  };
 
   const { ctx, busyUuid, runAction, openOrder, sheets } = useOrderActions({
     orders,
@@ -114,9 +151,9 @@ const KassaPage: React.FC = () => {
   };
 
   // Klaviatura: F2 — kiritish, F4 — to'lov, Enter — keyingi ish, 1…9 — zal, Esc — tanlovni olib tashlash
-  const keys = useRef({ next, selected, runJob, openTable, tableHalls, busy: false });
+  const keys = useRef({ next, selected, runJob, openTable, tableHalls, busy: false, hasPending: false, sendPending: () => Promise.resolve() });
   useEffect(() => {
-    keys.current = { next, selected, runJob, openTable, tableHalls, busy: !!modal || paletteOpen };
+    keys.current = { next, selected, runJob, openTable, tableHalls, busy: !!modal || paletteOpen || payMode, hasPending: pending.length > 0, sendPending };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -125,9 +162,13 @@ const KassaPage: React.FC = () => {
       if (e.key === 'F2') {
         e.preventDefault();
         setPaletteOpen(true);
-      } else if (e.key === 'F4' && k.selected?.current_order) {
+      } else if (e.key === 'F4' && k.selected?.current_order && !k.hasPending) {
         e.preventDefault();
-        k.openTable(k.selected);
+        setPayFor(k.selected.uuid);
+      } else if (e.key === 'Enter' && k.hasPending) {
+        // Tanlangan stolda yuborilmagan taom bor — Enter avval ularni oshxonaga yuboradi
+        e.preventDefault();
+        void k.sendPending();
       } else if (e.key === 'Enter' && k.next) {
         e.preventDefault();
         k.runJob(k.next);
@@ -253,13 +294,36 @@ const KassaPage: React.FC = () => {
       <BillPanel
         table={selected}
         minutes={tableMinutes(selected)}
-        onAdd={() => (selected?.current_order ? setPaletteOpen(true) : selected && openTable(selected))}
-        onOpen={() => selected && openTable(selected)}
+        pending={pending}
+        sending={sending}
+        payMode={payMode}
+        onPendingQty={(productUuid, qty) => selected && setPendingQty(selected.uuid, productUuid, qty)}
+        onSend={() => void sendPending()}
+        onAdd={() => setPaletteOpen(true)}
+        onPayMode={(on) => setPayFor(on && selected ? selected.uuid : null)}
+        onOpenOld={() => {
+          if (!selected) return;
+          // Yuborilmagan taomlar eski oynaga ko'chadi (u yerda yuboriladi) — bu yerda ikki marta qolmasin
+          openTable(selected, pending.map((l) => ({ product_uuid: l.product.uuid, quantity: l.qty })));
+          setPendingMap((m) => ({ ...m, [selected.uuid]: [] }));
+        }}
+        onChanged={refresh}
       />
 
       {/* ---------- keyingi ish ---------- */}
       <footer className="col-span-2 bg-ink text-white flex items-center gap-3 px-4 text-[14px] min-w-0">
-        {next ? (
+        {pending.length > 0 && selected ? (
+          <>
+            <button
+              type="button"
+              onClick={() => void sendPending()}
+              className="flex items-center gap-1.5 bg-brand text-on-brand rounded-lg px-2.5 h-7 font-black text-[12.5px] cursor-pointer shrink-0"
+            >
+              <CornerDownLeft className="w-3.5 h-3.5" /> Enter
+            </button>
+            <b className="truncate">{t('k2.enterSends', { n: t('table.n', { n: selected.table_number }) })}</b>
+          </>
+        ) : next ? (
           <>
             <button
               type="button"
@@ -291,7 +355,7 @@ const KassaPage: React.FC = () => {
         onClose={() => setPaletteOpen(false)}
         onSubmit={(lines) => {
           setPaletteOpen(false);
-          if (selected) openTable(selected, lines.map((l) => ({ product_uuid: l.product.uuid, quantity: l.qty })));
+          if (selected) addPending(selected.uuid, lines.map((l) => ({ product: l.product, qty: l.qty })));
         }}
       />
       )}

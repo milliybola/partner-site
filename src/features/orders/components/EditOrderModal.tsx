@@ -7,6 +7,7 @@ import { useConfirm } from '../../../core/components/ConfirmProvider';
 import { getPartner, isCashier, wording } from '../../../core/lib/session';
 import { getErrorMessage } from '../../../core/lib/errors';
 import { formatMoney } from '../../../core/lib/format';
+import { useItemCutReason } from './useItemCutReason';
 import { t } from '../../../core/i18n';
 import { Button, EmptyState, ErrorState, LoadingState, QtyStepper, SearchInput, Segmented, Sheet } from '../../../core/ui';
 
@@ -51,6 +52,7 @@ const extractItems = (response: any): any[] => {
 export const EditOrderModal: React.FC<EditOrderModalProps> = ({ orderUuid, orderNumber, paidLock, removeOnly, onClose }) => {
   const toast = useToast();
   const confirm = useConfirm();
+  const askCutReason = useItemCutReason();
   const w = wording();
   const [pane, setPane] = useState<'items' | 'add'>('items');
 
@@ -114,11 +116,13 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ orderUuid, order
   }, [fetchItems, fetchCatalog, removeOnly]);
 
   /** 1-bosqich: miqdorni kamaytirish — shu sonni olib tashlash (update-item 2-bosqichda) */
-  const handleDecrease = async (itemUuid: string, by: number) => {
+  const handleDecrease = async (itemUuid: string, by: number, name = '') => {
     if (by <= 0) return;
+    const reason = await askCutReason(`${name} × ${by}`);
+    if (reason === null) return;
     setActionLoading(itemUuid);
     try {
-      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: itemUuid, quantity: by }] });
+      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: itemUuid, quantity: by }], ...(reason ? { reason } : {}) });
       setHasChanges(true);
       await fetchItems();
     } catch (err) {
@@ -128,10 +132,15 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ orderUuid, order
     }
   };
 
-  const handleUpdateQuantity = async (itemUuid: string, newQuantity: number) => {
+  const handleUpdateQuantity = async (itemUuid: string, newQuantity: number, current = 0, name = '') => {
+    let reason: string | null | undefined;
+    if (newQuantity < current) {
+      reason = await askCutReason(`${name} × ${Number((current - newQuantity).toFixed(3))}`);
+      if (reason === null) return;
+    }
     setActionLoading(itemUuid);
     try {
-      await ordersApi.updateOrderItemQuantity(orderUuid, itemUuid, { quantity: newQuantity });
+      await ordersApi.updateOrderItemQuantity(orderUuid, itemUuid, { quantity: newQuantity, ...(reason ? { reason } : {}) });
       setHasChanges(true);
       await fetchItems();
     } catch (err) {
@@ -142,11 +151,12 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ orderUuid, order
   };
 
   const handleRemoveItem = async (itemUuid: string, currentQuantity: number, name: string) => {
-    const ok = await confirm(`"${name}" buyurtmadan o'chirilsinmi?`, { danger: true, confirmText: "O'chirish", title: "Mahsulotni o'chirish" });
-    if (!ok) return;
+    const reason = await askCutReason(`${name} × ${currentQuantity}`);
+    if (reason === null) return;
+    if (reason === undefined && !(await confirm(`"${name}" buyurtmadan o'chirilsinmi?`, { danger: true, confirmText: "O'chirish", title: "Mahsulotni o'chirish" }))) return;
     setActionLoading(itemUuid);
     try {
-      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: itemUuid, quantity: currentQuantity }] });
+      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: itemUuid, quantity: currentQuantity }], ...(reason ? { reason } : {}) });
       setHasChanges(true);
       await fetchItems();
     } catch (err) {
@@ -245,7 +255,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ orderUuid, order
                       min={kitchenLocked ? qty : 1}
                       disabled={!!actionLoading}
                       max={removeOnly ? qty : undefined}
-                      onChange={(v) => (removeOnly ? handleDecrease(itemUuid, qty - v) : handleUpdateQuantity(itemUuid, v))}
+                      onChange={(v) => (removeOnly ? handleDecrease(itemUuid, qty - v, name) : handleUpdateQuantity(itemUuid, v, qty, name))}
                     />
                   )}
                   {!kitchenLocked && (

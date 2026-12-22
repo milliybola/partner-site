@@ -392,7 +392,7 @@ export const ordersApi = {
 
   removeOrderItems: async (
     orderUuid: string,
-    payload: { items: { item_uuid: string; quantity: number }[] },
+    payload: { items: { item_uuid: string; quantity: number }[]; reason?: string },
     managerToken?: string
   ): Promise<any> => {
     const config: any = {};
@@ -408,7 +408,7 @@ export const ordersApi = {
   updateOrderItemQuantity: async (
     orderUuid: string,
     itemUuid: string,
-    payload: { quantity: number },
+    payload: { quantity: number; reason?: string },
     managerToken?: string
   ): Promise<any> => {
     const config: any = {};

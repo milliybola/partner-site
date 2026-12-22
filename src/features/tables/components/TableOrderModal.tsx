@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useItemCutReason } from '../../orders/components/useItemCutReason';
 import { ArrowLeft, BadgePercent, CheckCircle, ChefHat, ChevronDown, CreditCard, FileText, ImageOff, Plus, Printer, Save, ShoppingBag, Trash2 } from 'lucide-react';
 import { filialApi } from '../../orders/services/filialApi';
 import { clearDraft, getDraft, saveDraft } from '../lib/tableDrafts';
@@ -131,6 +132,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
   // Mehmon stol QR'idan bergan, hali tasdiqlanmagan buyurtma: to'lov yopiq, avval xodim tasdiqlaydi (ofitsiant tanlanadi)
   const awaitingQr = isAwaitingQrConfirm(table.current_order);
   const askRejectReason = useRejectReason();
+  const askCutReason = useItemCutReason();
   const [qrConfirmOpen, setQrConfirmOpen] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const rejectQr = async () => {
@@ -638,13 +640,15 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
     toast.info(t('offline.tableAddQueued', { n: placeLabel, p: qty > 1 ? `${product.name} × ${qty}` : product.name }));
   };
 
-  const handleRemoveOrderItem = async (itemUuid: string, currentQuantity: number) => {
+  const handleRemoveOrderItem = async (itemUuid: string, currentQuantity: number, name = '') => {
     if (!orderUuid) return;
-    const ok = await confirm(t('tom.removeAsk'), { danger: true, confirmText: t('tom.remove') });
-    if (!ok) return;
+    // Kassir — sabab bilan (bu oynaning o'zi tasdiq); ega/menejer — odatdagi tasdiq
+    const reason = await askCutReason(name ? `${name} × ${currentQuantity}` : '');
+    if (reason === null) return;
+    if (reason === undefined && !(await confirm(t('tom.removeAsk'), { danger: true, confirmText: t('tom.remove') }))) return;
     setActionLoading(itemUuid);
     try {
-      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: itemUuid, quantity: currentQuantity }] });
+      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: itemUuid, quantity: currentQuantity }], ...(reason ? { reason } : {}) });
       await fetchOrderItems();
       setItemsChanged(true);
     } catch (err) {
@@ -656,10 +660,16 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
 
   const handleChangeItemQty = async (item: any, next: number) => {
     if (!orderUuid || !item?.uuid) return;
-    if (next <= 0) return handleRemoveOrderItem(item.uuid, item.quantity);
+    const itemName = item.product_name || item.name || '';
+    if (next <= 0) return handleRemoveOrderItem(item.uuid, item.quantity, itemName);
+    let reason: string | null | undefined;
+    if (next < item.quantity) {
+      reason = await askCutReason(`${itemName} × ${Number((item.quantity - next).toFixed(3))}`);
+      if (reason === null) return;
+    }
     setActionLoading(item.uuid);
     try {
-      await ordersApi.updateOrderItemQuantity(orderUuid, item.uuid, { quantity: next });
+      await ordersApi.updateOrderItemQuantity(orderUuid, item.uuid, { quantity: next, ...(reason ? { reason } : {}) });
       await fetchOrderItems();
       setItemsChanged(true);
     } catch (err) {

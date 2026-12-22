@@ -68,14 +68,32 @@ const orderOrigin = (o: NonNullable<TableModel['current_order']>) => {
 };
 
 type Tone = { tile: string; text: string; sub: string; strip: string };
+// Maket v1: oq karta, holat chapdagi rangli chiziqda (pastdagi izoh bilan bir xil ranglar)
 const TONE: Record<'free' | 'open' | 'wait' | 'reserved' | 'draft' | 'ready', Tone> = {
-  ready: { tile: 'bg-info border-info', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
-  draft: { tile: 'bg-warning-soft border-warning border-dashed', text: 'text-ink', sub: 'text-warning-ink', strip: '' },
-  free: { tile: 'bg-surface border-edge hover:border-brand/50', text: 'text-ink', sub: 'text-muted', strip: '' },
-  open: { tile: 'bg-success border-success', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
-  wait: { tile: 'bg-warning border-warning', text: 'text-ink', sub: 'text-ink/75', strip: 'bg-black/10 text-ink' },
-  reserved: { tile: 'bg-info border-info', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
+  free: { tile: 'bg-surface border-edge border-l-[6px] border-l-success hover:border-brand/60', text: 'text-subtle', sub: 'text-muted', strip: '' },
+  open: { tile: 'bg-surface border-edge border-l-[6px] border-l-info', text: 'text-ink', sub: 'text-muted', strip: 'bg-field text-ink' },
+  wait: { tile: 'bg-warning-soft border-warning/40 border-l-[6px] border-l-warning', text: 'text-ink', sub: 'text-warning-ink', strip: 'bg-warning text-ink' },
+  ready: { tile: 'bg-success-soft border-success/40 border-l-[6px] border-l-success', text: 'text-ink', sub: 'text-success-ink', strip: 'bg-success text-white' },
+  reserved: { tile: 'bg-surface border-edge border-l-[6px] border-l-[#64748B]', text: 'text-ink', sub: 'text-muted', strip: 'bg-field text-muted' },
+  draft: { tile: 'bg-brand-soft border-brand border-dashed', text: 'text-ink', sub: 'text-brand', strip: '' },
 };
+
+/** Stollar ostidagi ranglar izohi — yangi kassir birinchi kuni tushunsin */
+const TableLegend: React.FC = () => (
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[12.5px] font-semibold text-muted">
+    {[
+      ['bg-success', t('tp.legendFree')],
+      ['bg-info', t('tp.legendBusy')],
+      ['bg-warning', t('tp.legendWait')],
+      ['bg-success-soft border-2 border-success', t('tp.legendReady')],
+    ].map(([c, l]) => (
+      <span key={l} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <i className={`h-3 w-3 rounded ${c}`} />
+        {l}
+      </span>
+    ))}
+  </div>
+);
 
 const TableTile: React.FC<{
   table: TableModel;
@@ -135,7 +153,7 @@ const TableTile: React.FC<{
             {label ?? table.table_number}
           </span>
           {(order || hasDraft) && (
-            <span className={`text-[15px] font-black tabular-nums leading-none ${tone.text}`}>{formatMoney(order ? order.total_price : draft!.subtotal)}</span>
+            <span className={`text-[14px] font-black tabular-nums leading-none whitespace-nowrap ${tone.text}`}>{formatMoney(order ? order.total_price : draft!.subtotal)}</span>
           )}
         </span>
 
@@ -179,13 +197,13 @@ const TableTile: React.FC<{
       </button>
       {!inactive && strip && (
         <div className={`flex items-center gap-2 pl-2.5 ${action ? 'pr-8' : 'pr-2.5'} py-1 text-[11px] font-extrabold tracking-wide ${tone.strip}`}>
-          <span className="flex-1 min-w-0 truncate">{strip}</span>
+          <span className="flex-1 min-w-0 truncate">{action && kind === 'open' ? '' : strip}</span>
           {action && (
             <button
               type="button"
               disabled={readyBusy}
               onClick={action === 'ready' ? onReady : onAssignWaiter}
-              className="shrink-0 h-8 px-3 rounded-lg bg-white text-ink text-[13px] font-black tracking-normal shadow-sm hover:bg-white/90 active:scale-95 transition disabled:opacity-60 cursor-pointer"
+              className="shrink-0 h-8 px-3 rounded-lg bg-white border border-edge text-ink text-[13px] font-black tracking-normal shadow-sm hover:bg-white/90 active:scale-95 transition disabled:opacity-60 cursor-pointer"
             >
               {readyBusy ? '…' : action === 'ready' ? t('act.ready') : t('role.waiter')}
             </button>
@@ -429,9 +447,10 @@ const TablesPage: React.FC<{ openQr?: boolean }> = ({ openQr = false }) => {
   // Kassa: zal xaritasi (standart) yoki oddiy to'r — qurilmada eslab qolinadi
   const [layout, setLayoutState] = useState<'map' | 'grid'>(() => {
     try {
-      return localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'map';
+      // Q2 (2026-12-22): standart — to'r; xarita faqat tanlansa (qurilmada eslab qolinadi)
+      return localStorage.getItem(LAYOUT_KEY) === 'map' ? 'map' : 'grid';
     } catch {
-      return 'map';
+      return 'grid';
     }
   });
   const setLayout = (v: 'map' | 'grid') => {
@@ -1022,6 +1041,7 @@ const TablesPage: React.FC<{ openQr?: boolean }> = ({ openQr = false }) => {
           </div>
               </section>
             ))}
+            <TableLegend />
           </div>
         )}
         </>

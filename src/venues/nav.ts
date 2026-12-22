@@ -1,6 +1,6 @@
 import {
-  Bike, BarChart3, BookOpen, LayoutDashboard, Boxes, Building2, ChefHat, ClipboardCheck, Clock, Home, ListOrdered, MapPin,
-  PlusCircle, ScanBarcode, Settings, ShoppingBag, Table, Tag, User, Users, Wallet,
+  Bike, BarChart3, BookOpen, LayoutDashboard, Boxes, Building2, ChefHat, ClipboardCheck, Clock, Home, ListOrdered,
+  PlusCircle, ScanBarcode, Settings, ShoppingBag, Table, Tag, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { isManager, type PartnerSession } from '../core/lib/session';
@@ -27,12 +27,11 @@ export interface NavGroup {
 const own = (owner: boolean, items: NavItem[]) => (owner ? items : []);
 
 /*
- * Boshqaruv rejimi sidebar'i — ish tartibida (eng ko'p ishlatiladigani tepada):
- *   1. Kundalik ish   — bosh sahifa, buyurtmalar, zal/oshxona yoki yig'ish/kassa, smena
+ * Boshqaruv rejimi sidebar'i — 4 guruh, ish tartibida (eng ko'p ishlatiladigani tepada):
+ *   1. Bugun          — bosh sahifa, buyurtmalar, zal/oshxona yoki yig'ish/kassa, smena
  *   2. Menyu / Ombor  — nima sotiladi
- *   3. Yetkazib berish — kuryerlar, hududlar
- *   4. Biznes         — hisobotlar, filiallar, xodimlar
- *   5. Hisob          — profil, tarif, sozlamalar
+ *   3. Biznes         — hisobotlar, tarix, xodimlar (kuryerlar ichida), yetkazish hududlari, filiallar
+ *   4. Hisob          — sozlamalar (profil va tarif ichida)
  */
 const RESTAURANT = (owner: boolean): NavGroup[] => [
   {
@@ -43,7 +42,6 @@ const RESTAURANT = (owner: boolean): NavGroup[] => [
       { to: '/tables', label: t('nav.tables'), icon: Table, end: true },
       { to: '/kitchen', label: t('nav.kitchenScreen'), icon: ChefHat },
       { to: '/shift', label: t('nav.shift'), icon: Clock },
-      { to: '/all-orders', label: t('nav.history'), icon: ShoppingBag },
     ],
   },
   {
@@ -66,7 +64,6 @@ const STORE = (owner: boolean): NavGroup[] => [
       { to: '/picking', label: t('nav.picking'), icon: ClipboardCheck },
       { to: '/new-order', label: t('nav.pos'), icon: ScanBarcode },
       { to: '/shift', label: t('nav.shift'), icon: Clock },
-      { to: '/all-orders', label: t('nav.history'), icon: ShoppingBag },
     ],
   },
   {
@@ -80,32 +77,27 @@ const STORE = (owner: boolean): NavGroup[] => [
   ...management(owner),
 ];
 
+/*
+ * 2026-12-22 maket (docs/hamkor-maket-v1.html): 17 band -> 4 guruh. Kuryerlar "Xodimlar" ichida (tab),
+ * Profil va Tarif "Sozlamalar" ichida. Buyurtmalar tarixi — Biznes'da (kundalik ish emas).
+ */
 const management = (owner: boolean): NavGroup[] => [
-  {
-    title: t('nav.delivery'),
-    items: [
-      { to: '/couriers', label: t('nav.couriers'), icon: Bike },
-      ...own(owner, [{ to: '/delivery-zones', label: t('nav.zones'), icon: MapPin }]),
-    ],
-  },
   {
     title: t('nav.business'),
     items: [
-      ...own(owner, [
-        { to: '/reports', label: t('nav.reports'), icon: BarChart3 },
-        { to: '/overview', label: t('nav.overview'), icon: LayoutDashboard },
-        { to: '/branches', label: t('nav.branches'), icon: Building2 },
-      ]),
+      ...own(owner, [{ to: '/reports', label: t('nav.reports'), icon: BarChart3 }]),
+      { to: '/all-orders', label: t('nav.history'), icon: ShoppingBag },
       { to: '/staff', label: t('nav.staff'), icon: Users },
+      ...own(owner, [
+        { to: '/delivery-zones', label: t('nav.delivery'), icon: Bike },
+        { to: '/branches', label: t('nav.branches'), icon: Building2 },
+        { to: '/overview', label: t('nav.overview'), icon: LayoutDashboard },
+      ]),
     ],
   },
   {
     title: t('nav.account'),
-    items: [
-      { to: '/profile', label: t('nav.profile'), icon: User },
-      ...own(owner, [{ to: '/plan', label: t('nav.plan'), icon: Wallet }]),
-      { to: '/settings', label: t('nav.settings'), icon: Settings },
-    ],
+    items: [{ to: '/settings', label: t('nav.settings'), icon: Settings }],
   },
 ];
 

@@ -7,7 +7,8 @@ import { formatMoney } from '../../../core/lib/format';
 import { getDisplayName, getPartner } from '../../../core/lib/session';
 import { useLiveOrders } from '../../shared/useLiveOrders';
 import { useTodayStats } from '../../shared/useTodayStats';
-import { LiveTile, QuickAction } from '../../shared/HomeParts';
+import { AttentionCard, LiveTile, QuickAction } from '../../shared/HomeParts';
+import { useAttention } from '../../shared/useAttention';
 import { SetupChecklist } from '../../shared/SetupChecklist';
 import { usePlatformConfig } from '../../../core/lib/platformStage';
 import { inventoryApi } from '../inventoryApi';
@@ -20,6 +21,7 @@ const StoreHomePage: React.FC = () => {
   const [stock, setStock] = useState<InventoryList | null>(null);
   // Ombor va kassa — 2-bosqich (Q53, Q55)
   const { pos: posStage } = usePlatformConfig();
+  const baseAttention = useAttention(orders, posStage);
 
   useEffect(() => {
     if (!posStage) return;
@@ -34,13 +36,22 @@ const StoreHomePage: React.FC = () => {
     return { fresh: n(['PENDING', 'SEARCHING_COURIER']), picking: n(['ACCEPTED', 'PREPARING']), ready: n(['READY_FOR_PICKUP']) };
   }, [orders]);
 
-  const attention = (stock?.summary.low ?? 0) + (stock?.summary.out ?? 0);
+  const stockAttention = (stock?.summary.low ?? 0) + (stock?.summary.out ?? 0);
 
   return (
     <div className="pb-8 space-y-5">
       <PageHeader title={getDisplayName(getPartner())} subtitle="Do'kon · bugungi ko'rinish" />
 
+      <AttentionCard
+        items={
+          stock?.summary.out
+            ? [...baseAttention, { id: 'out', tone: 'warn' as const, to: '/inventory', text: `${stock.summary.out} ta mahsulot tugagan`, hint: 'Ombor qoldig‘ini to‘ldiring yoki sotuvdan oling' }]
+            : baseAttention
+        }
+      />
+
       <SetupChecklist />
+
 
       <div className="grid grid-cols-3 gap-3">
         <LiveTile label="Yangi" value={live.fresh} to="/picking" tone="gold" pulse={live.fresh > 0} />
@@ -55,9 +66,9 @@ const StoreHomePage: React.FC = () => {
         {posStage && (
         <StatCard
           label="Omborda e'tibor"
-          value={stock ? attention : '—'}
+          value={stock ? stockAttention : '—'}
           icon={<AlertTriangle className="w-4 h-4" />}
-          tone={attention > 0 ? 'danger' : 'brand'}
+          tone={stockAttention > 0 ? 'danger' : 'brand'}
           hint={stock ? `${stock.summary.out} tugagan · ${stock.summary.low} oz qoldi` : undefined}
         />
         )}

@@ -10,7 +10,7 @@ import { getPartner, isCashier, isShop, wording } from '../../../core/lib/sessio
 import { useWorkSettings } from '../../../core/lib/workSettings';
 import { getErrorMessage } from '../../../core/lib/errors';
 import { applyQueuedPayments } from '../../../core/lib/offline';
-import { formatMoney, parseDate } from '../../../core/lib/format';
+import { formatMoney, minutesSince, parseDate } from '../../../core/lib/format';
 import {
   Button,
   EmptyState,
@@ -26,7 +26,7 @@ import {
 } from '../../../core/ui';
 import { QUEUE_GROUPS, statusGroup } from '../utils/status';
 import type { QueueGroup } from '../utils/status';
-import { OrderCard } from '../components/queue/OrderCard';
+import { OrderCard, STALE_MINUTES } from '../components/queue/OrderCard';
 import { isPendingLike } from '../components/queue/actions';
 import { readPrefs, writePrefs, type QueuePrefs } from '../components/queue/prefs';
 import { useOrderActions } from '../components/queue/useOrderActions';
@@ -52,6 +52,8 @@ const OrdersPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [activeGroup, setActiveGroup] = useState<QueueGroup>('NEW');
+  // Kompyuterda: "Yo'lda" / "Yakunlangan" hisoblagichi bosilsa — vaqtincha 4-ustun bo'lib ochiladi
+  const [extraGroup, setExtraGroup] = useState<QueueGroup | null>(null);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [prefs, setPrefs] = useState<QueuePrefs>(readPrefs);
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -277,7 +279,29 @@ const OrdersPage: React.FC = () => {
     );
   };
 
-  const desktopGroups = QUEUE_GROUPS.filter((g) => prefs.showDoneColumn || g.key !== 'DONE');
+  // Maket v1: ish talab qiladigan 3 ta ustun; "Yo'lda" va "Yakunlangan" — hisoblagich (bosilsa ustun ochiladi)
+  const WORK_GROUPS: QueueGroup[] = ['NEW', 'PREPARING', 'READY'];
+  const desktopGroups = QUEUE_GROUPS.filter(
+    (g) => WORK_GROUPS.includes(g.key) || g.key === extraGroup || (g.key === 'DONE' && prefs.showDoneColumn),
+  );
+  // 3 soatdan eski faol buyurtmalar — taymer o'rniga bitta ogohlantirish
+  const staleList = (['NEW', 'PREPARING', 'READY', 'ON_THE_WAY'] as QueueGroup[])
+    .flatMap((k) => grouped[k])
+    .filter((o) => minutesSince(o.created_at) >= STALE_MINUTES);
+  const counterBtn = (key: QueueGroup, label: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => setExtraGroup((g) => (g === key ? null : key))}
+      aria-pressed={extraGroup === key}
+      className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-[13px] font-bold cursor-pointer transition-colors ${
+        extraGroup === key ? 'bg-ink border-ink text-white' : 'bg-surface border-edge text-muted hover:text-ink'
+      }`}
+    >
+      {label}
+      <span className={`text-[16px] font-black tabular-nums ${extraGroup === key ? 'text-white' : 'text-ink'}`}>{grouped[key].length}</span>
+    </button>
+  );
 
   return (
     <div>
@@ -316,9 +340,23 @@ const OrdersPage: React.FC = () => {
           <div className="flex items-center gap-2 min-w-0">
             {typeOptions.length > 2 && <Segmented value={typeFilter} onChange={setTypeFilter} options={typeOptions} />}
           </div>
+          {staleList.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openByUuid(staleList[0].uuid)}
+              title="Ochib, yakunlang yoki bekor qiling"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink px-3 text-[13px] font-bold text-white cursor-pointer hover:opacity-90"
+            >
+              ⚠ {staleList.length} ta eskirgan buyurtma — yopish
+            </button>
+          )}
           {!isConnected && (
             <span className="lg:ml-auto text-[12px] font-semibold text-warning-ink">Real-vaqt aloqa uzilgan — har 30 soniyada yangilanadi</span>
           )}
+          <div className="hidden lg:flex items-center gap-2 lg:ml-auto">
+            {counterBtn('ON_THE_WAY', t('status.onTheWay'))}
+            {!prefs.showDoneColumn && counterBtn('DONE', t('status.completed'))}
+          </div>
         </div>
       </PageHeader>
 

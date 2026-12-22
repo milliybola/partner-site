@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import { Bell, BellOff, ChevronDown, Tv, Lock, Monitor, Printer, ReceiptText, Send, Store, Volume2, Wallet } from 'lucide-react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Bell, BellOff, ChevronDown, ChevronRight, Tv, Lock, Monitor, Printer, ReceiptText, Send, Store, User, Volume2, Wallet } from 'lucide-react';
 import { useToast } from '../../../core/components/ToastProvider';
 import { Badge, Button, Card, CardHeader, Divider, InlineAlert, PageHeader, QtyStepper, Select, SettingRow, Switch } from '../../../core/ui';
 import { getAutoLockMinutes, setAutoLockMinutes } from '../../../core/lib/posLock';
@@ -336,6 +336,13 @@ const SettingsPage: React.FC = () => {
       : []),
   ];
   const current = sections.find((x) => x.key === section) ?? sections[0];
+  // Profil va Tarif — alohida sahifalar; yon menyudan olib tashlangani uchun shu yerdan ochiladi (maket v1)
+  const pageLinks = isCashier()
+    ? []
+    : [
+        { to: '/profile', label: 'Muassasa profili', icon: <User className="w-[18px] h-[18px]" /> },
+        ...(!isManager() ? [{ to: '/plan', label: 'Tarif', icon: <Wallet className="w-[18px] h-[18px]" /> }] : []),
+      ];
 
   return (
     <div className="max-w-6xl">
@@ -355,6 +362,12 @@ const SettingsPage: React.FC = () => {
               {x.label}
             </button>
           ))}
+          {pageLinks.map((l) => (
+            <Link key={l.to} to={l.to} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[14px] font-bold bg-surface border border-edge text-ink">
+              {l.icon}
+              {l.label}
+            </Link>
+          ))}
         </div>
       </PageHeader>
       <div className="mt-2 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
@@ -372,6 +385,18 @@ const SettingsPage: React.FC = () => {
               <span className={x.key === current.key ? 'text-on-brand' : 'text-muted'}>{x.icon}</span>
               {x.label}
             </button>
+          ))}
+          {pageLinks.length > 0 && <div className="my-2 border-t border-edge" />}
+          {pageLinks.map((l) => (
+            <Link
+              key={l.to}
+              to={l.to}
+              className="flex min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-[15px] font-bold text-ink hover:bg-field transition-colors"
+            >
+              <span className="text-muted">{l.icon}</span>
+              {l.label}
+              <ChevronRight className="ml-auto w-4 h-4 text-subtle" />
+            </Link>
           ))}
         </nav>
         <div className="min-w-0 max-w-3xl space-y-4">{current.content}</div>

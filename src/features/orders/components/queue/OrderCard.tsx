@@ -197,11 +197,11 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, now, ctx, highlight
                   aria-label={t('act.reject')}
                   className="px-4"
                 >
-                  <span className={dense ? 'sr-only' : ''}>{t('act.reject')}</span>
+                  <span className="sr-only">{t('act.reject')}</span>
                 </Button>
               )}
               {primary && (
-                <Button variant="success" size="lg" block className="min-w-0 px-3" loading={busy} onClick={() => onAction(primary)} icon={dense ? undefined : <Check className="w-5 h-5 shrink-0" />}>
+                <Button variant="success" size="lg" block className="min-w-0 px-3" loading={busy} onClick={() => onAction(primary)} icon={<Check className="w-5 h-5 shrink-0" />}>
                   <span className="truncate">{primary.label}</span>
                 </Button>
               )}

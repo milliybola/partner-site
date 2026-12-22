@@ -8,7 +8,8 @@ import { tablesApi } from '../../../features/tables/services/tablesApi';
 import type { TableModel } from '../../../features/tables/services/tablesApi';
 import { useLiveOrders } from '../../shared/useLiveOrders';
 import { useTodayStats } from '../../shared/useTodayStats';
-import { LiveTile, QuickAction } from '../../shared/HomeParts';
+import { AttentionCard, LiveTile, QuickAction } from '../../shared/HomeParts';
+import { useAttention } from '../../shared/useAttention';
 import { SetupChecklist } from '../../shared/SetupChecklist';
 import { usePlatformConfig } from '../../../core/lib/platformStage';
 
@@ -19,6 +20,7 @@ const RestaurantHomePage: React.FC = () => {
   const [tables, setTables] = useState<TableModel[] | null>(null);
   // Zal, stol va kassadan buyurtma — 2-bosqich (Q50, Q53)
   const { pos: posStage } = usePlatformConfig();
+  const attention = useAttention(orders, posStage);
 
   useEffect(() => {
     if (!posStage) return;
@@ -38,7 +40,10 @@ const RestaurantHomePage: React.FC = () => {
     <div className="pb-8 space-y-5">
       <PageHeader title={getDisplayName(getPartner())} subtitle="Restoran · bugungi ko'rinish" />
 
+      <AttentionCard items={attention} />
+
       <SetupChecklist />
+
 
       <div className="grid grid-cols-3 gap-3">
         <LiveTile label="Yangi" value={live.fresh} to="/kitchen" tone="gold" pulse={live.fresh > 0} />

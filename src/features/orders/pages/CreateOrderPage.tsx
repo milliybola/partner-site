@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  ArrowLeftRight,
   CheckCircle,
   ChevronDown,
   ChevronUp,
@@ -35,6 +34,7 @@ import {
   InlineAlert,
   Input,
   QtyStepper,
+  Segmented,
   Select,
   Sheet,
   Skeleton,
@@ -99,6 +99,13 @@ interface CartTab {
 
 const CARTS_KEY = 'milliygo_active_carts';
 const CART_ID_KEY = 'milliygo_active_cart_id';
+
+/** Almashtirgich uchun qisqa nomlar */
+const SERVICE_SHORT: Record<ServiceType, string> = {
+  PICKUP: t('type.pickup'),
+  DINE_IN: 'Zalda',
+  DELIVERY: t('type.delivery'),
+};
 
 const SERVICE_LABEL: Record<ServiceType, string> = {
   DELIVERY: t('type.delivery'),
@@ -174,10 +181,18 @@ const CreateOrderPage: React.FC = () => {
   const { tariff } = useTariff();
   const lockedService = (t: ServiceType) => (t === 'PICKUP' && !tariff.allow_pickup) || (t === 'DINE_IN' && !tariff.allow_dine_in);
   /** Eslab qolingan tur: Olib ketish/Yetkazish/o'z-o'ziga xizmat zali → menyu; stol → stol tanlash; yo'q/qulflangan → tur tanlash */
+  // Maket v1: alohida "Buyurtma turi" qadami yo'q — eslab qolingan tur bo'lmasa, darhol menyu (olib ketish).
+  // Tur savat tepasidagi almashtirgichda o'zgaradi.
+  const defaultStart = (): CartStart => ({
+    serviceType: lockedService('PICKUP') ? 'DELIVERY' : 'PICKUP',
+    hallUuid: undefined,
+    hallName: undefined,
+    step: 'MENU',
+  });
   const startOfCart = (): CartStart | undefined => {
     if (shop) return undefined;
     const last = readLastType();
-    if (!last || !allowedServices.includes(last.serviceType) || lockedService(last.serviceType)) return undefined;
+    if (!last || !allowedServices.includes(last.serviceType) || lockedService(last.serviceType)) return defaultStart();
     if (last.serviceType !== 'DINE_IN') return { serviceType: last.serviceType, hallUuid: undefined, hallName: undefined, step: 'MENU' };
     if (last.hallUuid) {
       if (last.filial !== (currentFilial() || '')) return undefined;
@@ -1322,17 +1337,13 @@ const CreateOrderPage: React.FC = () => {
                 <div className="text-[18px] md:text-[20px] font-black tracking-tightest truncate">{headerTitle}</div>
               </div>
               {!shop && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="shrink-0 min-h-[44px] lg:min-h-0"
-                  icon={<ArrowLeftRight className="w-4 h-4" />}
-                  onClick={() => updateActiveCart({ step: 'SERVICE_TYPE' })}
-                  title="Buyurtma turini almashtirish (savat saqlanadi)"
-                >
-                  <span className="sm:hidden">Turi</span>
-                  <span className="hidden sm:inline">Turni almashtirish</span>
-                </Button>
+                // Tur almashtirgich (savat saqlanadi): Zalda — stol tanlashga o'tadi
+                <Segmented<ServiceType>
+                  className="shrink-0"
+                  value={serviceType}
+                  onChange={(v) => v !== serviceType && handleServiceSelect(v)}
+                  options={(['PICKUP', 'DINE_IN', 'DELIVERY'] as ServiceType[]).filter((x) => allowedServices.includes(x) && !lockedService(x)).map((x) => ({ value: x, label: SERVICE_SHORT[x] }))}
+                />
               )}
               {cart.length > 0 && (
                 <Button size="sm" variant="ghost" className="lg:hidden text-danger-ink" onClick={clearCart}>

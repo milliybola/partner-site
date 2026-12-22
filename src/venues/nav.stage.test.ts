@@ -12,7 +12,7 @@ const paths = (groups: ReturnType<typeof buildNav>) => groups.flatMap((g) => g.i
 /** 2-bosqich (POS) bo'limlari: kassa, smena, zal/stol, ombor */
 const POS_ONLY = ['/new-order', '/shift', '/tables', '/warehouse', '/inventory'];
 /** 1-bosqichda albatta bo'lishi kerak: ilova buyurtmalari, menyu, aksiya, statistika */
-const STAGE1_CORE = ['/orders', '/kitchen', '/all-orders', '/catalog', '/promotions', '/couriers', '/reports', '/staff', '/settings'];
+const STAGE1_CORE = ['/orders', '/kitchen', '/all-orders', '/catalog', '/promotions', '/reports', '/staff', '/settings'];
 
 describe('Menyu platforma bosqichi bo\'yicha', () => {
   it('1-bosqich, restoran egasi: POS bo\'limlari yo\'q, agregator bo\'limlari bor', () => {

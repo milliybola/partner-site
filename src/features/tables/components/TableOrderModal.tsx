@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BadgePercent, CheckCircle, ChevronDown, CreditCard, FileText, ImageOff, Plus, Printer, Save, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowLeft, BadgePercent, CheckCircle, ChefHat, ChevronDown, CreditCard, FileText, ImageOff, Plus, Printer, Save, ShoppingBag, Trash2 } from 'lucide-react';
 import { filialApi } from '../../orders/services/filialApi';
 import { clearDraft, getDraft, saveDraft } from '../lib/tableDrafts';
 import { isAwaitingQrConfirm, ordersApi } from '../../orders/services/ordersApi';
@@ -89,7 +89,6 @@ interface TableOrderModalProps {
 
 type PaymentMethod = PayMethod;
 
-const UNDO_MS = 10_000; // adashib bosilgan taomni qaytarish oynasi (server: 15 s)
 
 /** To'lov usuli tanlagich — faqat hamkor yoqqan usullar (core/lib/payments.ts). */
 const PaymentPicker: React.FC<{ value: PaymentMethod; onChange: (v: PaymentMethod) => void }> = ({ value, onChange }) => {
@@ -234,18 +233,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
   const createAttempt = useRef<{ key: string; uuid: string } | null>(null);
   /** Internetsiz band stolga qo'shilgan taomlar shu navbat yozuviga yig'iladi (har bosish alohida buyurtma bo'lmasin) */
   const offlineAddId = useRef<string | null>(null);
-  // Oxirgi qo'shilgan taomni qaytarish oynasi (backend: kitchen_lock.UNDO_SECONDS = 15 s; bu yerda 10 s — zaxira bilan)
-  const [undo, setUndo] = useState<{ itemUuid: string; qty: number; name: string; until: number } | null>(null);
-  const [undoNow, setUndoNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!undo) return;
-    const id = window.setInterval(() => {
-      const n = Date.now();
-      setUndoNow(n);
-      if (n >= undo.until) setUndo(null);
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [undo]);
+
 
   const fetchCatalog = useCallback(async () => {
     setLoadingCatalog(true);
@@ -353,7 +341,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
   const addConfigured = async (product: Product, cfg: LineConfig) => {
     setConfiguring(null);
     if (isEditMode) {
-      await handleAddProductToOrder(product, cfg);
+      addPending(product, cfg);
       return;
     }
     const key = lineKey(product.uuid, cfg.options, cfg.packaging);
@@ -541,47 +529,73 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
     return m;
   }, [orderItems]);
 
-  const handleAddProductToOrder = async (product: Product, cfg?: LineConfig) => {
-    if (!orderUuid || actionLoading) return;
-    setActionLoading(product.uuid);
+  /*
+   * Maket v1 (egasi qarori 2026-12-22): band stolda taom bosilganda darhol oshxonaga ketmaydi —
+   * sariq "yangi taomlar" ro'yxatiga yig'iladi va "Oshxonaga yuborish" bilan bitta so'rovda ketadi.
+   * Adashib bosilgan taom oshxonaga umuman bormaydi.
+   */
+  const [pending, setPending] = useState<{ key: string; product: Product; cfg: LineConfig }[]>([]);
+  const [sendingPending, setSendingPending] = useState(false);
+  const pendingQty = (uuid: string) => pending.filter((x) => x.product.uuid === uuid).reduce((s, x) => s + x.cfg.quantity, 0);
+  const pendingCount = pending.reduce((s, x) => s + x.cfg.quantity, 0);
+  const pendingSum = pending.reduce((s, x) => s + unitPrice(x.product, x.cfg.options, x.cfg.packaging) * x.cfg.quantity, 0);
+  const addPending = (product: Product, cfg?: LineConfig) => {
+    const c: LineConfig = cfg ?? { options: [], packaging: null, quantity: 1 };
+    const key = lineKey(product.uuid, c.options, c.packaging);
+    setPending((prev) =>
+      prev.some((x) => x.key === key)
+        ? prev.map((x) => (x.key === key ? { ...x, cfg: { ...x.cfg, quantity: Number((x.cfg.quantity + c.quantity).toFixed(3)) } } : x))
+        : [...prev, { key, product, cfg: c }],
+    );
+  };
+  const setPendingQty = (key: string, qty: number) =>
+    setPending((prev) => (qty <= 0 ? prev.filter((x) => x.key !== key) : prev.map((x) => (x.key === key ? { ...x, cfg: { ...x.cfg, quantity: qty } } : x))));
+
+  /** Band stol oynasini yopish: yuborilmagan taom bo'lsa — so'raymiz (adashib yo'qolmasin) */
+  const closeEdit = async () => {
+    if (pending.length > 0) {
+      const ok = await confirm(t('tom.pendingLeaveAsk', { n: pendingCount }), {
+        title: t('tom.pendingLeaveTitle'),
+        confirmText: t('tom.leave'),
+        cancelText: t('tom.stay'),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    onClose(itemsChanged);
+  };
+
+  const sendPending = async () => {
+    if (!orderUuid || pending.length === 0 || sendingPending) return;
+    const batch = pending;
+    setSendingPending(true);
     try {
       const res = await ordersApi.addOrderItems(orderUuid, {
-        items: [
-          {
-            product_uuid: product.uuid,
-            quantity: cfg?.quantity ?? 1,
-            ...(cfg?.options.length ? { options: cfg.options.map((o) => o.uuid) } : {}),
-            ...(cfg?.packaging ? { packaging: cfg.packaging.uuid } : {}),
-          },
-        ],
+        items: batch.map(({ product, cfg }) => ({
+          product_uuid: product.uuid,
+          quantity: cfg.quantity,
+          ...(cfg.options.length ? { options: cfg.options.map((o) => o.uuid) } : {}),
+          ...(cfg.packaging ? { packaging: cfg.packaging.uuid } : {}),
+        })),
       });
+      setPending([]);
       if (res?.new_bill) {
-        // Stol buyurtmasi to'langan edi: taom yangi hisobga yozildi — stollar yangilanadi, yangi hisob stolda ochiladi
+        // Stol buyurtmasi to'langan edi: taomlar yangi hisobga yozildi — stollar yangilanadi, yangi hisob stolda ochiladi
         toast.info(t('bill.newBill', { n: `#${table.current_order?.order_number || ''}`, m: res.data?.order_number || '' }));
         onClose(true);
         return;
       }
-      const list = await fetchOrderItems();
+      await fetchOrderItems();
       setItemsChanged(true);
-      // Taom darhol oshxonaga ketdi — adashib bosilgan bo'lsa, qisqa vaqt «Bekor qilish» (server ham shuncha ruxsat beradi)
-      const optKey = (names: string[]) => [...names].sort().join('|');
-      const wantOpts = optKey((cfg?.options ?? []).map((o) => o.name));
-      const row = (list || []).find(
-        (i: any) =>
-          (i.product_uuid || i.product?.uuid) === product.uuid &&
-          optKey((i.options || []).map((o: any) => o.name)) === wantOpts &&
-          (i.packaging_name || null) === (cfg?.packaging?.name || null),
-      );
-      if (row?.uuid) {
-        setUndo({ itemUuid: row.uuid, qty: cfg?.quantity ?? 1, name: product.name, until: Date.now() + UNDO_MS });
-      } else {
-        toast.success(t('tom.added', { n: product.name }));
-      }
+      toast.success(t('tom.sentToKitchen', { n: batch.reduce((s, x) => s + x.cfg.quantity, 0) }));
     } catch (err) {
-      if (isNetworkError(err) && !selfHall) queueOfflineAdd(product, cfg);
-      else toast.error(getErrorMessage(err, t('tom.addFail')));
+      if (isNetworkError(err) && !selfHall) {
+        // Internetsiz: avvalgidek navbatga (oshxona cheki chiqadi), ro'yxat tozalanadi
+        batch.forEach(({ product, cfg }) => queueOfflineAdd(product, cfg));
+        setPending([]);
+      } else toast.error(getErrorMessage(err, t('tom.addFail')));
     } finally {
-      setActionLoading(null);
+      setSendingPending(false);
     }
   };
 
@@ -622,23 +636,6 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
     }).catch(() => undefined);
     setItemsChanged(true);
     toast.info(t('offline.tableAddQueued', { n: placeLabel, p: qty > 1 ? `${product.name} × ${qty}` : product.name }));
-  };
-
-  const handleUndoAdd = async () => {
-    if (!orderUuid || !undo || actionLoading) return;
-    const u = undo;
-    setUndo(null);
-    setActionLoading(u.itemUuid);
-    try {
-      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: u.itemUuid, quantity: u.qty }] });
-      await fetchOrderItems();
-      setItemsChanged(true);
-      toast.info(t('tom.undone', { n: u.name }));
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('tom.removeFail')));
-    } finally {
-      setActionLoading(null);
-    }
   };
 
   const handleRemoveOrderItem = async (itemUuid: string, currentQuantity: number) => {
@@ -821,7 +818,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3 items-start">
             {filteredProducts.map((p) => {
-              const qty = isEditMode ? orderQtyByProduct.get(p.uuid) || 0 : cartQty(p.uuid);
+              const qty = isEditMode ? (orderQtyByProduct.get(p.uuid) || 0) + pendingQty(p.uuid) : cartQty(p.uuid);
               const adding = actionLoading === p.uuid;
               return (
                 <div
@@ -840,7 +837,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
                         return;
                       }
                       flyToCart(e.currentTarget);
-                      if (isEditMode) handleAddProductToOrder(p);
+                      if (isEditMode) addPending(p);
                       else setCartQty(p, qty + 1);
                     }}
                     className="text-left flex-1 flex flex-col cursor-pointer disabled:cursor-not-allowed"
@@ -953,12 +950,12 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
               disabled={orderItems.length === 0 || loadingItems}
               onClick={() => setQrConfirmOpen(true)}
             >
-              {t('act.confirm')}
+              {t('act.accept')}
             </Button>
           </>
         ) : isEditMode ? (
           <>
-            {canDiscount && discountableOrder(table.current_order) && orderItems.length > 0 && editSum.fromServer && (
+            {pendingCount === 0 && canDiscount && discountableOrder(table.current_order) && orderItems.length > 0 && editSum.fromServer && (
               <Button
                 variant="outline"
                 size="lg"
@@ -971,16 +968,23 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
                 <span className="hidden xs:inline">{t('disc.btn')}</span>
               </Button>
             )}
-            <Button
-              variant="success"
-              size="lg"
-              className="flex-1"
-              icon={<CreditCard className="w-5 h-5" />}
-              disabled={orderItems.length === 0 || loadingItems}
-              onClick={() => setPaymentOpen(true)}
-            >
-              {t('tom.payBtn')}
-            </Button>
+            {pendingCount > 0 ? (
+              // Yangi taomlar bor — avval oshxonaga; to'lov ular yuborilgach
+              <Button size="lg" className="flex-1" icon={<ChefHat className="w-5 h-5" />} loading={sendingPending} onClick={() => void sendPending()}>
+                <span className="truncate">{t('tom.sendBtn', { n: pendingCount })}</span>
+              </Button>
+            ) : (
+              <Button
+                variant="success"
+                size="lg"
+                className="flex-1"
+                icon={<CreditCard className="w-5 h-5" />}
+                disabled={orderItems.length === 0 || loadingItems}
+                onClick={() => setPaymentOpen(true)}
+              >
+                {t('tom.payBtn')}
+              </Button>
+            )}
           </>
         ) : null}
       </div>
@@ -1002,6 +1006,27 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         </div>
       )}
       <div ref={cartRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 md:px-5 pt-2 pb-3 space-y-3">
+        {isEditMode && pending.length > 0 && (
+          // Hali yuborilmagan taomlar — sariq, tepada; pastdagi asosiy tugma "Oshxonaga yuborish"
+          <div className="rounded-2xl border-2 border-dashed border-brand bg-brand-soft p-2.5 space-y-2">
+            <div className="px-1 text-[12px] font-extrabold uppercase tracking-wide text-brand">{t('tom.pendingTitle', { n: pendingCount, sum: formatMoney(pendingSum) })}</div>
+            {pending.map((x) => {
+              const price = unitPrice(x.product, x.cfg.options, x.cfg.packaging);
+              const extra = [x.cfg.packaging?.name, ...x.cfg.options.map((o) => o.name)].filter(Boolean).join(', ');
+              return (
+                <div key={x.key} className="rounded-xl bg-surface p-2.5 flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-bold text-ink truncate">{x.product.name}</div>
+                    <div className="text-[12px] text-muted tabular-nums truncate">
+                      {extra ? `${extra} · ` : ''}{formatMoney(price)} × {x.cfg.quantity}
+                    </div>
+                  </div>
+                  <QtyStepper size="sm" value={x.cfg.quantity} min={0} disabled={sendingPending} onChange={(v) => setPendingQty(x.key, v)} />
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {isEditMode ? (
           loadingItems ? (
@@ -1016,21 +1041,6 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
             <EmptyState icon={<ShoppingBag className="w-7 h-7" />} title={t('tom.orderEmpty')} description={shop ? t('tom.addFromGoods') : t('tom.addFromMenu')} className="py-8" />
           ) : (
             <div className="space-y-2">
-              {undo && (
-                <div className="sticky top-0 z-10 rounded-2xl bg-ink text-white px-3.5 py-2.5 flex items-center gap-3 shadow-lg">
-                  <div className="min-w-0 flex-1 text-[13px] font-semibold truncate">
-                    {t('tom.added', { n: undo.qty > 1 ? `${undo.name} × ${undo.qty}` : undo.name })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleUndoAdd}
-                    disabled={!!actionLoading}
-                    className="shrink-0 rounded-xl bg-white text-ink px-3 py-1.5 text-[13px] font-extrabold tabular-nums active:scale-95 disabled:opacity-60"
-                  >
-                    {t('tom.undo')} · {Math.max(0, Math.ceil((undo.until - undoNow) / 1000))}
-                  </button>
-                </div>
-              )}
               {orderItems.map((item, idx) => {
                 const name = item.product_name || item.name || item.product?.name || t('courier.unknown');
                 const price = Number(item.price_at_time_of_order || item.product?.price || 0);
@@ -1166,7 +1176,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         flush
         backdrop={wallpaper}
         persistent={submitting || paymentSaving}
-        onClose={() => (isEditMode ? onClose(itemsChanged) : void handleBack())}
+        onClose={() => (isEditMode ? void closeEdit() : void handleBack())}
         title={
           <span className="flex items-center gap-2">
             {placeLabel}
@@ -1175,7 +1185,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         }
         subtitle={
           isEditMode
-            ? `${t('detail.title', { n: `#${table.current_order?.order_number || ''}` })}${orderMins !== null ? ` · ${t('time.ago', { n: orderMins })}` : ''}${table.current_order?.waiter_name ? ` · ${table.current_order.waiter_name}` : ''}`
+            ? `${t('detail.title', { n: `#${table.current_order?.order_number || ''}` })}${orderMins !== null ? ` · ${orderMins >= 720 ? t('card.stale') : orderMins >= 60 ? t('time.hm', { h: Math.floor(orderMins / 60), m: orderMins % 60 }) : t('time.ago', { n: orderMins })}` : ''}${table.current_order?.waiter_name ? ` · ${table.current_order.waiter_name}` : ''}`
             : selfHall
               ? t('tom.newSelf')
               : t('tom.newSeats', { n: table.capacity })

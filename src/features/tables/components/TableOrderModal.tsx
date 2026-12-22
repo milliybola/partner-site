@@ -86,6 +86,11 @@ interface TableOrderModalProps {
    * Xizmat haqi yo'q; to'lov OLDINDAN — «To'lov va buyurtma berish» → to'lov oynasi → buyurtma to'lov bilan bitta so'rovda.
    */
   selfHall?: Hall | null;
+  /**
+   * Hamkor 2.0 kassasi (F2 qatori): oyna ochilganda shu taomlar tayyor turadi — band stolda sariq
+   * «yuborilmagan» ro'yxatga, bo'sh stolda savatga. Variantli/kg taomlar qo'shilmaydi (kassir oynada tanlaydi).
+   */
+  preset?: { product_uuid: string; quantity: number }[];
 }
 
 type PaymentMethod = PayMethod;
@@ -114,7 +119,7 @@ const PaymentPicker: React.FC<{ value: PaymentMethod; onChange: (v: PaymentMetho
   );
 };
 
-export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose, selfHall = null }) => {
+export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose, selfHall = null, preset }) => {
   const toast = useToast();
   // Kassir oshxonaga ketgan taomni kamaytira olmaydi (server ham tekshiradi); ega va menejer — mumkin
   const cashierRole = isCashier();
@@ -190,6 +195,8 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
 
   // Create mode
   const [cart, setCart] = useState<CartItem[]>([]);
+  /** Band stol: yuborilmagan taomlar (pastda batafsil) — F2 preset ham shu yerga tushadi */
+  const [pending, setPending] = useState<{ key: string; product: Product; cfg: LineConfig }[]>([]);
   /** Oxirgi saqlangan (yoki tiklangan) savat holati: chiqishda o'zgarish bor-yo'qligini bilish uchun */
   const savedSnap = useRef('');
   const [contactName, setContactName] = useState('');
@@ -237,6 +244,8 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
   const offlineAddId = useRef<string | null>(null);
 
 
+  /** F2 dan kelgan taomlar — menyu yuklangach bir marta qo'llanadi */
+  const presetRef = useRef(preset);
   const fetchCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     setErrorCatalog(null);
@@ -282,6 +291,31 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         if (draft.contact_name || draft.contact_phone.length > 4 || draft.comment) setShowExtra(true);
         savedSnap.current = JSON.stringify([restored.map((i) => [keyOf(i), i.quantity]), draft.contact_name, draft.contact_phone, draft.comment]);
         if (dropped > 0) toastRef.current.info(t('tom.draftDropped', { n: dropped }));
+      }
+      const pre = presetRef.current;
+      if (pre?.length) {
+        presetRef.current = undefined;
+        const byUuidP = new Map(activeCats.flatMap((c) => c.products).map((p) => [p.uuid, p] as const));
+        const picked = pre.flatMap((it) => {
+          const product = byUuidP.get(it.product_uuid);
+          return product && product.is_available && !isConfigurable(product) ? [{ product, quantity: it.quantity }] : [];
+        });
+        if (isEditMode)
+          setPending((prev) => [
+            ...prev,
+            ...picked.map(({ product, quantity }) => ({ key: lineKey(product.uuid), product, cfg: { options: [], packaging: null, quantity } })),
+          ]);
+        else
+          setCart((prev) => {
+            const next = [...prev];
+            for (const { product, quantity } of picked) {
+              const i = next.findIndex((x) => keyOf(x) === product.uuid);
+              if (i >= 0) next[i] = { ...next[i], quantity: next[i].quantity + quantity };
+              else next.push({ product, quantity });
+            }
+            return next;
+          });
+        if (picked.length < pre.length) toastRef.current.info(t('k2.presetSkipped', { n: pre.length - picked.length }));
       }
     } catch (err) {
       setErrorCatalog(getErrorMessage(err, t('tom.menuFail')));
@@ -536,7 +570,6 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
    * sariq "yangi taomlar" ro'yxatiga yig'iladi va "Oshxonaga yuborish" bilan bitta so'rovda ketadi.
    * Adashib bosilgan taom oshxonaga umuman bormaydi.
    */
-  const [pending, setPending] = useState<{ key: string; product: Product; cfg: LineConfig }[]>([]);
   const [sendingPending, setSendingPending] = useState(false);
   const pendingQty = (uuid: string) => pending.filter((x) => x.product.uuid === uuid).reduce((s, x) => s + x.cfg.quantity, 0);
   const pendingCount = pending.reduce((s, x) => s + x.cfg.quantity, 0);

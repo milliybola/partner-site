@@ -1,16 +1,24 @@
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
-import { CheckCircle, XCircle, Info, X } from 'lucide-react';
+import { CheckCircle, XCircle, Info, X, Undo2 } from 'lucide-react';
+import { t as tr } from '../i18n';
 
 interface ToastItem {
   id: number;
-  type: 'success' | 'error' | 'info';
+  type: 'success' | 'error' | 'info' | 'undo';
   message: string;
+  /** «Qaytarish» (faqat type=undo) */
+  onUndo?: () => void;
 }
 
 interface ToastContextValue {
   success: (message: string) => void;
   error: (message: string) => void;
   info: (message: string) => void;
+  /**
+   * Hamkor 2.0 qolipi: tasdiq oynasi o'rniga — amal darhol bajariladi, 5 soniya «Qaytarish» turadi.
+   * Pulga ta'sir qiluvchi amallar uchun emas (ular sabab so'raydi).
+   */
+  undo: (message: string, onUndo: () => void) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -36,10 +44,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const push = useCallback((type: ToastItem['type'], message: string) => {
+  const push = useCallback((type: ToastItem['type'], message: string, onUndo?: () => void) => {
     const id = ++idCounter;
-    setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => remove(id), 6000);
+    setToasts((prev) => [...prev, { id, type, message, onUndo }]);
+    setTimeout(() => remove(id), type === 'undo' ? 5000 : 6000);
   }, [remove]);
 
   const value = useMemo<ToastContextValue>(
@@ -47,6 +55,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       success: (m) => push('success', m),
       error: (m) => push('error', m),
       info: (m) => push('info', m),
+      undo: (m, onUndo) => push('undo', m, onUndo),
     }),
     [push],
   );
@@ -56,6 +65,23 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       <div className="fixed z-[200] flex flex-col gap-2 pointer-events-none left-4 right-4 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+12px)] md:left-auto md:bottom-auto md:top-5 md:right-5 md:w-full md:max-w-sm">
         {toasts.map((t) => {
+          if (t.type === 'undo')
+            return (
+              <div key={t.id} role="status" className="pointer-events-auto flex items-center gap-3 pl-4 pr-2 py-2 rounded-2xl bg-ink text-white shadow-pop animate-slide-up">
+                <p className="flex-1 text-sm font-semibold leading-snug">{t.message}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    remove(t.id);
+                    t.onUndo?.();
+                  }}
+                  className="h-10 px-3 rounded-xl text-brand font-extrabold text-sm inline-flex items-center gap-1.5 hover:bg-white/10 cursor-pointer shrink-0"
+                >
+                  <Undo2 className="w-4 h-4" />
+                  {tr('ds.undo')}
+                </button>
+              </div>
+            );
           const s = STYLES[t.type];
           const Icon = s.icon;
           return (

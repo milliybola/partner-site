@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { AnalyticsTracker } from './core/components/AnalyticsTracker';
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './core/components/Layout';
 import ProtectedRoute from './core/components/ProtectedRoute';
 import { ToastProvider } from './core/components/ToastProvider';
@@ -14,6 +14,7 @@ import { useVenue } from './venues';
 import { VenueOnly } from './venues/VenueOnly';
 import { FeatureGate } from './core/components/FeatureGate';
 import { StageGate } from './core/components/StageGate';
+import { applyUiV2Param, isUiV2 } from './core/lib/uiV2';
 
 // Route-level code splitting keeps the first load small on phones.
 const OrdersPage = lazy(() => import('./features/orders/pages/OrdersPage'));
@@ -33,6 +34,10 @@ const ReportsPage = lazy(() => import('./features/reports/pages/ReportsPage'));
 const BranchOverviewPage = lazy(() => import('./features/branches/pages/BranchOverviewPage'));
 // Zal TV ekrani — login'siz, ulash kodi bilan
 const TvScreenPage = lazy(() => import('./features/screens/pages/TvScreenPage'));
+
+// Hamkor 2.0: kassa ish joyi (ui_v2 bayrog'i ortida) va dizayn tizimi ko'rgazmasi
+const KassaPage = lazy(() => import('./workspaces/pos/KassaPage'));
+const ShowcasePage = lazy(() => import('./design-system/ShowcasePage'));
 
 // Restoran va do'kon uchun alohida bo'limlar (src/venues)
 const RestaurantHomePage = lazy(() => import('./venues/restaurant/pages/RestaurantHomePage'));
@@ -58,6 +63,20 @@ const VenueHome: React.FC = () => {
   return isStore ? <StoreHomePage /> : <RestaurantHomePage />;
 };
 
+/** Hamkor 2.0 kassasi: faqat bayroq yoqilgan qurilmada (`#/kassa?v2=1` yoqadi), aks holda — eski kassa */
+const KassaGate: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { search } = useLocation();
+  applyUiV2Param(search);
+  if (!isUiV2()) return <Navigate to={posHome()} replace />;
+  return (
+    <VenueOnly kind="restaurant">
+      <StageGate>
+        <FeatureGate feature="dine_in">{children}</FeatureGate>
+      </StageGate>
+    </VenueOnly>
+  );
+};
+
 const page = (el: React.ReactElement) => <Suspense fallback={<LoadingState className="min-h-[50vh]" />}>{el}</Suspense>;
 
 const App: React.FC = () => {
@@ -70,6 +89,7 @@ const App: React.FC = () => {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/tv" element={page(<TvScreenPage />)} />
+            <Route path="/ui" element={page(<ShowcasePage />)} />
 
             <Route
               path="/"
@@ -89,6 +109,7 @@ const App: React.FC = () => {
               <Route path="kitchen" element={<VenueOnly kind="restaurant">{page(<KitchenPage />)}</VenueOnly>} />
               <Route path="inventory" element={<ManageOnly><VenueOnly kind="store"><StageGate>{page(<InventoryPage />)}</StageGate></VenueOnly></ManageOnly>} />
               <Route path="picking" element={<VenueOnly kind="store">{page(<PickingPage />)}</VenueOnly>} />
+              <Route path="kassa" element={<KassaGate>{page(<KassaPage />)}</KassaGate>} />
               <Route path="orders" element={page(<OrdersPage />)} />
               <Route path="new-order" element={<StageGate>{page(<CreateOrderPage />)}</StageGate>} />
               <Route path="catalog" element={<ManageOnly>{page(<CatalogPage />)}</ManageOnly>} />

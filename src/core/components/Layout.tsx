@@ -429,6 +429,20 @@ const Shell: React.FC = () => {
   // Sotuv sahifasining o'z shaffof panellari bor; boshqa kassa sahifalari rasm ustida och panel ichida (matn o'qilsin)
   const wallPanel = !!wall && location.pathname !== '/tables';
 
+  // Hamkor 2.0 kassasi — o'z ekrani bor (menyu, sarlavha, holat qatori yo'q); fondagi xizmatlar ishlayveradi
+  if (location.pathname === '/kassa') {
+    return (
+      <div className="h-screen bg-canvas text-ink">
+        {posStage && <CallAlerts />}
+        {posStage && <TableCallAlerts />}
+        <KitchenPrintAgent />
+        <DeliveryReceiptAgent />
+        {locked && <PosLockScreen onLogout={() => void logout(true)} hasPins={hasPins} />}
+        <Outlet key={workingFilial ?? 'all'} />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen ${wall ? 'bg-[#0F172A] bg-cover bg-center bg-fixed' : 'bg-canvas'} text-ink md:flex ${pos ? 'md:[--statusbar-h:28px]' : ''}`}

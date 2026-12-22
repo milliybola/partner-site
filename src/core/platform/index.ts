@@ -125,7 +125,7 @@ export const scanNetworkPrinters = async (): Promise<{ printers: FoundPrinter[];
   } catch {
     throw new Error("Izlash uchun printer agenti kerak. Kassa kompyuterida printer-agent'ni ishga tushiring.");
   }
-  if (res.status === 404) throw new Error("Printer agenti eski — izlash uchun uni yangilang (1.1.0 yoki yangiroq).");
+  if (res.status === 404) throw new Error("Printer dasturi eski — izlash uchun uni yangilang.");
   const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; printers?: FoundPrinter[]; subnets?: string[] } | null;
   if (!res.ok || !j?.ok) throw new Error(j?.error || "Tarmoqni tekshirib bo'lmadi");
   return { printers: j.printers ?? [], subnets: j.subnets ?? [] };
@@ -148,7 +148,7 @@ const sendViaAgent = async (target: Record<string, unknown>, data: Uint8Array): 
       signal: AbortSignal.timeout(15000),
     });
   } catch {
-    throw new Error("Printer agenti ishlamayapti. Kassa kompyuterida printer-agent'ni ishga tushiring.");
+    throw new Error("Printer dasturi ulanmagan. Kassa kompyuterida «MilliyGo printer» dasturini ishga tushiring.");
   }
   const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
   if (!res.ok || !j?.ok) throw new Error(j?.error || "Printerga yuborib bo'lmadi");

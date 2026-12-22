@@ -203,7 +203,7 @@ export const PrintersCard: React.FC = () => {
   return (
     <Card>
       <CardHeader
-        title="Printerlar (ESC/POS)"
+        title="Printerlar"
         icon={<Printer className="w-[18px] h-[18px]" />}
         action={
           <Button variant="secondary" size="sm" icon={<RefreshCw className="w-4 h-4" />} onClick={reload}>
@@ -212,20 +212,20 @@ export const PrintersCard: React.FC = () => {
         }
       />
       <p className="text-[13px] text-muted">
-        Chek oynasiz, to'g'ridan-to'g'ri termal printerga chiqadi: avtomatik kesiladi, pul qutisi ochiladi. Sozlama faqat shu kompyuter uchun.
+        Chek oynasiz, to'g'ridan-to'g'ri chek printeriga chiqadi: o'zi kesiladi, pul qutisi ochiladi. Sozlama faqat shu kompyuter uchun.
       </p>
       <div className="divide-y divide-edge">
         {!desktop && (
           <SettingRow
-            title="Printer agenti orqali chop etish"
+            title="Printer dasturi orqali chop etish"
             description={
               agentStatus === 'up'
-                ? '✅ Agent ishlayapti'
+                ? 'Printer dasturi ulandi ✓'
                 : agentStatus === 'checking'
-                  ? 'Agent tekshirilmoqda…'
-                  : "Agent topilmadi. Kassa kompyuterida printer-agent'ni ishga tushiring (printer-agent/README.md), so'ng “Yangilash”ni bosing."
+                  ? 'Tekshirilmoqda…'
+                  : "Ulanmagan. Kassa kompyuterida «MilliyGo printer» dasturini ishga tushiring, so'ng «Yangilash»ni bosing. O'rnatishda yordam kerak bo'lsa — qo'llab-quvvatlashga yozing."
             }
-            control={<Switch checked={settings.agent} onChange={(agent) => update({ agent })} label="Printer agenti" />}
+            control={<Switch checked={settings.agent} onChange={(agent) => update({ agent })} label="Printer dasturi" />}
           />
         )}
         {direct && (

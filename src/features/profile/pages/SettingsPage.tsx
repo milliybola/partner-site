@@ -227,8 +227,8 @@ const SettingsPage: React.FC = () => {
                 <Monitor className="w-[18px] h-[18px]" />
               </span>
               <span>
-                <span className="block text-[16px] font-extrabold tracking-tightest">Agentsiz usul: brauzerda oynasiz chop etish</span>
-                <span className="block text-[13px] text-muted">Chrome / Edge uchun “kiosk printing” sozlamasi (kesish va pul qutisi ishlamaydi)</span>
+                <span className="block text-[16px] font-extrabold tracking-tightest">Dasturisiz usul: chek oynasiz chiqsin</span>
+                <span className="block text-[13px] text-muted">Chrome yoki Edge yorlig'iga bitta qo'shimcha yoziladi. Chek kesish va pul qutisi bu usulda ishlamaydi</span>
               </span>
             </span>
             <ChevronDown className={`w-5 h-5 text-muted transition-transform ${showKiosk ? 'rotate-180' : ''}`} />
@@ -335,6 +335,9 @@ const SettingsPage: React.FC = () => {
         ]
       : []),
   ];
+  // Audit 10: kafe egasi avval muassasa (kassa rejimi, to'lov) ni ko'radi; printer — keyin
+  const ORDER: SectionKey[] = ['pos', 'payments', 'printers', 'receipt', 'notify', 'telegram', 'tv'];
+  sections.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
   const current = sections.find((x) => x.key === section) ?? sections[0];
   // Profil va Tarif — alohida sahifalar; yon menyudan olib tashlangani uchun shu yerdan ochiladi (maket v1)
   const pageLinks = isCashier()

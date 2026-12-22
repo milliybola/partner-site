@@ -78,7 +78,7 @@ const normalize = (b?: PeriodBlock) => ({
   revenue: b?.revenue ?? b?.total_revenue ?? 0,
   net: b?.net_revenue ?? 0,
   deliveryFees: b?.delivery_fees ?? b?.total_delivery_fees ?? 0,
-  avgCheck: b?.average_check,
+  avgCheck: b?.average_check ?? ((b?.delivered ?? 0) > 0 ? Math.round((b?.revenue ?? b?.total_revenue ?? 0) / (b?.delivered ?? 1)) : undefined),
   cancelledRevenue: b?.cancelled_revenue,
   top: b?.top_products,
 });
@@ -89,8 +89,36 @@ const chartLabel = (raw: string) => {
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+/* ------------------------------------------------------- Period days */
+type ChartDay = { date: string; orders: number; revenue: number };
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Tanlangan davr kunlari (bo'sh kunlar 0 bilan): Hafta — dushanbadan, Oy — 1-sanadan, Umumiy — oxirgi 30 kun
+ * (server grafikni 30 kun beradi). Bugun uchun grafik yo'q — bitta ustun ma'no bermaydi.
+ */
+const periodDays = (period: Period, raw: ChartDay[], now = new Date()): ChartDay[] => {
+  if (period === 'today') return [];
+  const byDay = new Map<string, ChartDay>();
+  raw.forEach((r) => {
+    const d = parseDate(r.date);
+    if (d) byDay.set(dayKey(d), r);
+  });
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (period === 'this_week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  else if (period === 'this_month') start.setDate(1);
+  else start.setDate(start.getDate() - 29);
+  const out: ChartDay[] = [];
+  for (const d = new Date(start); d <= now; d.setDate(d.getDate() + 1)) {
+    const k = dayKey(d);
+    const r = byDay.get(k);
+    out.push({ date: k, orders: Number(r?.orders) || 0, revenue: Number(r?.revenue) || 0 });
+  }
+  return out;
+};
+
 /* ---------------------------------------------------------------- Chart */
-const DailyChart: React.FC<{ data: NonNullable<DashboardStats['daily_chart']> }> = ({ data }) => {
+const DailyChart: React.FC<{ data: ChartDay[]; subtitle: string }> = ({ data, subtitle }) => {
   const [metric, setMetric] = useState<'revenue' | 'orders'>('revenue');
   const [hover, setHover] = useState<number | null>(null);
   const values = data.map((d) => Number(metric === 'revenue' ? d.revenue : d.orders) || 0);
@@ -101,7 +129,7 @@ const DailyChart: React.FC<{ data: NonNullable<DashboardStats['daily_chart']> }>
   return (
     <Card>
       <CardHeader
-        title="Kunlik dinamika"
+        title={`Kunlik dinamika · ${subtitle}`}
         subtitle={
           current
             ? `${chartLabel(current.date)}: ${metric === 'revenue' ? formatMoney(current.revenue) : `${current.orders} ta buyurtma`}`
@@ -184,6 +212,8 @@ const DashboardPage: React.FC = () => {
   }, [isManager, navigate, fetchStats]);
 
   const p = useMemo(() => normalize(stats?.[period]), [stats, period]);
+  const days = useMemo(() => periodDays(period, stats?.daily_chart ?? []), [stats, period]);
+  const soldDays = days.filter((d) => d.revenue > 0 || d.orders > 0);
   // Top products only exist for today / this_month in the payload.
   const topProducts = p.top && p.top.length ? p.top : null;
   const topAvailable = period === 'today' || period === 'this_month';
@@ -282,18 +312,33 @@ const DashboardPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 items-start">
         <div className="lg:col-span-2">
-          {stats?.daily_chart && stats.daily_chart.length > 0 ? (
-            <DailyChart data={stats.daily_chart} />
-          ) : (
+          {period === 'today' ? (
             <Card>
-              <CardHeader title="Kunlik dinamika" />
-              <EmptyState title="Grafik uchun ma'lumot yo'q" className="py-6" />
+              <CardHeader title="Kunlik dinamika" subtitle="Kunlar bo'yicha grafik Hafta, Oy yoki Umumiy davrda ko'rinadi" />
+              <p className="text-[14px] text-muted">
+                Bugun: <b className="text-ink tabular-nums">{formatMoney(p.revenue)}</b> · {p.delivered} ta yakunlangan buyurtma
+              </p>
+            </Card>
+          ) : soldDays.length >= 2 ? (
+            <DailyChart data={days} subtitle={period === 'overall' ? 'oxirgi 30 kun' : PERIOD_LABEL[period]} />
+          ) : (
+            // Kam ma'lumot: 1 kunlik «grafik» butun to'rtburchak bo'lib chiqardi — raqam bilan aytamiz
+            <Card>
+              <CardHeader title={`Kunlik dinamika · ${period === 'overall' ? 'oxirgi 30 kun' : PERIOD_LABEL[period]}`} />
+              {soldDays.length === 1 ? (
+                <p className="text-[14px] text-muted">
+                  Bu davrda savdo faqat <b className="text-ink">{chartLabel(soldDays[0].date)}</b> kuni bo'lgan:{' '}
+                  <b className="text-ink tabular-nums">{formatMoney(soldDays[0].revenue)}</b> · {soldDays[0].orders} ta buyurtma
+                </p>
+              ) : (
+                <EmptyState title="Bu davrda yakunlangan buyurtma yo'q" className="py-6" />
+              )}
             </Card>
           )}
         </div>
 
         <Card>
-          <CardHeader title={`Ko'p sotilgan ${w.products.toLowerCase()}`} subtitle={topAvailable ? PERIOD_LABEL[period] : 'Bugun yoki Oy davrini tanlang'} />
+          <CardHeader title={`Ko'p sotilgan ${w.products.toLowerCase()}`} subtitle={topAvailable ? PERIOD_LABEL[period] : 'Faqat Bugun va Oy uchun hisoblanadi'} />
           {topProducts ? (
             <ol className="space-y-3">
               {topProducts.slice(0, 8).map((t, i) => (

@@ -270,7 +270,7 @@ export const uz = {
   'bar.printerReady': 'Printer sozlangan',
   'bar.printerOk': 'Printer ishladi · {time}',
   'bar.printerError': 'Printer xatosi · {time}',
-  'bar.agentDown': 'Printer agenti ishlamayapti',
+  'bar.agentDown': 'Printer dasturi ulanmagan',
 
   // Oflayn navbat: stol hisobi va chek
   'offline.payPaid': "Yakunlash (to'langan)",
@@ -981,7 +981,7 @@ export const ru: Record<I18nKey, string> = {
   'bar.printerReady': 'Принтер настроен',
   'bar.printerOk': 'Принтер работал · {time}',
   'bar.printerError': 'Ошибка принтера · {time}',
-  'bar.agentDown': 'Агент принтера не работает',
+  'bar.agentDown': 'Программа принтера не подключена',
 
   'offline.payPaid': 'Закрытие (оплачен)',
   'offline.payPrepaid': 'Закрытие (предоплачен)',

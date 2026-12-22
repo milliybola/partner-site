@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { periodDays } from '../../reports/periodDays';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -88,7 +89,7 @@ const PERIOD_OPTIONS: { value: FinancePeriod; label: string }[] = [
   { value: 'today', label: 'Bugun' },
   { value: 'this_week', label: 'Hafta' },
   { value: 'this_month', label: 'Oy' },
-  { value: 'overall', label: 'Barchasi' },
+  { value: 'overall', label: 'Umumiy' },
 ];
 
 type TxFilter = 'all' | 'done' | 'cancelled' | 'active';
@@ -113,12 +114,14 @@ const periodStart = (p: FinancePeriod): Date | null => {
   return null;
 };
 
-const FinancePage: React.FC = () => {
+const FinancePage: React.FC<import('../../reports/pages/ReportsPage').ReportPageProps> = ({ title, period: periodProp, onPeriod }) => {
   const navigate = useNavigate();
   const toast = useToast();
   const manager = isManagerRole();
 
-  const [period, setPeriod] = useState<FinancePeriod>('today');
+  const [localPeriod, setLocalPeriod] = useState<FinancePeriod>('today');
+  const period: FinancePeriod = periodProp ?? localPeriod;
+  const setPeriod = (p: FinancePeriod) => (onPeriod ? onPeriod(p) : setLocalPeriod(p));
   const [txFilter, setTxFilter] = useState<TxFilter>('all');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -256,7 +259,7 @@ const FinancePage: React.FC = () => {
 
   const header = (
     <PageHeader
-      title="Moliya"
+      title={title ?? 'Moliya'}
       subtitle="Tushum, komissiya va buyurtmalar bo'yicha hisobot"
       actions={
         <Button variant="outline" icon={<Download className="w-4 h-4" />} loading={exporting} onClick={handleExport} disabled={loading || !!error}>
@@ -294,7 +297,9 @@ const FinancePage: React.FC = () => {
   }
 
   const dash = (v: number | null, fmt: (n: number) => string = (n) => formatMoney(n)) => (v === null ? '—' : fmt(v));
-  const chart = stats.daily_chart || [];
+  // Grafik va «Davr jami» tanlangan davr bo'yicha (avval 30 kunni qo'shib, kartalar bilan mos kelmasdi)
+  const chart = periodDays(period, (stats.daily_chart || []).map((r) => ({ date: String(r.date), orders: Number(r.orders) || 0, revenue: Number(r.revenue) || 0 })));
+  const soldDays = chart.filter((d) => d.revenue > 0 || d.orders > 0);
   const chartMax = Math.max(1, ...chart.map((d) => Number(d.revenue) || 0));
   const selected = selectedDay !== null ? chart[selectedDay] : null;
   const deliveredPct = kpi.ordersCount && kpi.delivered !== null ? Math.round((kpi.delivered / kpi.ordersCount) * 100) : null;
@@ -403,8 +408,15 @@ const FinancePage: React.FC = () => {
         {/* Daily chart */}
         <Card className="lg:col-span-2 min-w-0">
           <CardHeader title="Kunlik tushum" subtitle="Ustunni bosing — kun bo'yicha batafsil" />
-          {chart.length === 0 ? (
+          {period === 'today' ? (
+            <p className="text-[14px] text-muted">Kunlar bo'yicha grafik Hafta, Oy yoki Umumiy davrda ko'rinadi.</p>
+          ) : soldDays.length === 0 ? (
             <EmptyState title="Grafik uchun ma'lumot yo'q" description="Bu davrda sotuv bo'lmagan." className="py-8" />
+          ) : soldDays.length === 1 ? (
+            <p className="text-[14px] text-muted">
+              Bu davrda savdo faqat <b className="text-ink">{formatDate(soldDays[0].date)}</b> kuni bo'lgan:{' '}
+              <b className="text-ink tabular-nums">{formatMoney(soldDays[0].revenue)}</b> · {soldDays[0].orders} ta buyurtma
+            </p>
           ) : (
             <>
               <div className="flex items-end gap-1 sm:gap-2 h-44 border-b border-edge" role="list">
@@ -441,7 +453,7 @@ const FinancePage: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <span className="text-muted">Davr jami</span>
+                    <span className="text-muted">{period === 'overall' ? 'Oxirgi 30 kun jami' : 'Davr jami'}</span>
                     <span className="font-extrabold">{formatMoney(chart.reduce((s, d) => s + (Number(d.revenue) || 0), 0))}</span>
                   </>
                 )}

@@ -13,7 +13,7 @@ import { t } from '../../../core/i18n';
 /** Buyurtma holati chizig'i: yangi — sariq, tayyorlanmoqda — yashil, tayyor — ko'k, yo'lda — to'q */
 const GROUP_CHIP: Record<QueueGroup, string> = {
   NEW: 'bg-warning text-ink',
-  PREPARING: 'bg-brand-bright text-white',
+  PREPARING: 'bg-brand-bright text-on-brand',
   READY: 'bg-info text-white',
   ON_THE_WAY: 'bg-ink text-white',
   DONE: 'bg-field text-muted',
@@ -77,7 +77,7 @@ const OrderCard: React.FC<{ order: Order; now: number; accent: string; onOpen: (
           <span className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold ${GROUP_CHIP[statusGroup(order.status)]}`}>{statusLabel(order.status)}</span>
           <span className={`inline-flex items-center gap-1 text-[12px] tabular-nums ${mins >= 60 ? 'font-black text-danger' : 'font-semibold text-muted'}`}>
             <Clock className="w-3.5 h-3.5" />
-            {mins >= 60 ? t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 }) : t('card.min', { n: mins })}
+            {/* 12 soatdan oshsa — yopilmay qolgan: soat sanamaymiz */ mins >= 720 ? t('card.stale') : mins >= 60 ? t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 }) : t('card.min', { n: mins })}
           </span>
         </span>
         {distanceKm != null && (
@@ -85,7 +85,7 @@ const OrderCard: React.FC<{ order: Order; now: number; accent: string; onOpen: (
             <Navigation className="w-3.5 h-3.5 shrink-0" /> {t('dispatch.distance', { n: distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(1)} km` })}
           </span>
         )}
-        {cta && <span className="block text-center rounded-lg bg-brand text-white text-[12px] font-extrabold py-1.5">{cta}</span>}
+        {cta && <span className="block text-center rounded-lg bg-brand text-on-brand text-[12px] font-extrabold py-1.5">{cta}</span>}
       </span>
     </button>
   );

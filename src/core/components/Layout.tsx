@@ -13,7 +13,6 @@ import {
   isManager,
   isOwner,
   setPartner as savePartner,
-  wording,
 } from '../lib/session';
 import type { PartnerSession } from '../lib/session';
 import { getErrorMessage } from '../lib/errors';
@@ -101,7 +100,7 @@ const OpenStatus: React.FC<{ partner: PartnerSession | null; compact?: boolean }
         className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] font-bold transition cursor-pointer disabled:cursor-default
           ${isOpen ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger-ink'} ${saving ? 'opacity-60' : ''}`}
       >
-        <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-brand-bright animate-pulse' : 'bg-danger'}`} />
+        <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-success animate-pulse' : 'bg-danger'}`} />
         {compact ? (isOpen ? t('lay.open') : t('lay.closed')) : isOpen ? t('lay.open') : t('lay.closed')}
       </button>
     </span>
@@ -142,7 +141,7 @@ const ModeButton: React.FC<{ mode: WorkMode; onChange: (m: WorkMode) => void }> 
       onClick={() => onChange(toManage ? 'manage' : 'pos')}
       className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-field text-[14px] font-bold text-ink cursor-pointer transition-colors hover:bg-edge/60"
     >
-      <Icon className="w-4 h-4" /> {toManage ? t('lay.manage') : t('nav.pos')}
+      <Icon className="w-4 h-4" /> {toManage ? t('lay.toManage') : t('lay.toPos')}
     </button>
   );
 };
@@ -187,7 +186,7 @@ const AccountMenu: React.FC<{
       {open && (
         <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 rounded-2xl border border-edge bg-surface p-1.5 shadow-card">
           <div className="flex items-center gap-3 px-2.5 py-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-black text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-black text-on-brand">
               {initial || <User className="h-5 w-5" />}
             </span>
             <span className="min-w-0 leading-tight">
@@ -388,7 +387,6 @@ const Shell: React.FC = () => {
     setWorkMode(m);
     navigate(m === 'pos' ? posHome(partner, tariff.allow_dine_in) : owner ? '/' : '/orders');
   };
-  const w = wording(partner);
   const ownerMulti = owner && ownerFilials.length > 1;
   const filialName = ownerMulti
     ? ownerFilials.find((f) => f.uuid === workingFilial)?.filial_name || t('lay.allFilials')
@@ -567,7 +565,7 @@ const Shell: React.FC = () => {
                         className={({ isActive }) =>
                           `relative shrink-0 inline-flex items-center gap-2 h-11 px-3.5 rounded-xl text-[15px] font-bold transition-colors ${
                             isActive
-                              ? 'bg-brand text-white'
+                              ? 'bg-brand text-on-brand'
                               : wall
                                 ? 'bg-white/90 text-ink shadow-sm hover:bg-white'
                                 : 'text-muted hover:bg-field hover:text-ink'
@@ -591,7 +589,6 @@ const Shell: React.FC = () => {
             ) : (
               <div className="hidden md:flex items-center gap-3 text-[13px] text-muted min-w-0">
                 {!cashier && posStage && <ModeButton mode={mode} onChange={changeMode} />}
-                <span className="truncate">{`${w.venue} boshqaruv paneli`}</span>
               </div>
             )}
             <div className="flex items-center gap-1.5 shrink-0">
@@ -625,7 +622,7 @@ const Shell: React.FC = () => {
               {!pos && posStage && location.pathname !== '/new-order' && (
                 <NavLink
                   to="/new-order"
-                  className="hidden md:inline-flex items-center gap-2 h-10 px-4 ml-1 rounded-xl bg-brand text-white text-[14px] font-bold hover:bg-brand-dark"
+                  className="hidden md:inline-flex items-center gap-2 h-10 px-4 ml-1 rounded-xl bg-brand text-on-brand text-[14px] font-bold hover:bg-brand-dark"
                 >
                   <PlusCircle className="w-4 h-4" /> {newOrderLabel}
                 </NavLink>
@@ -697,7 +694,7 @@ const Shell: React.FC = () => {
           {posStage && (
             <NavLink
               to="/new-order"
-              className="flex items-center justify-center gap-2 h-14 rounded-2xl bg-brand text-white text-[16px] font-extrabold"
+              className="flex items-center justify-center gap-2 h-14 rounded-2xl bg-brand text-on-brand text-[16px] font-extrabold"
             >
               <PlusCircle className="w-5 h-5" /> {newOrderLabel}
             </NavLink>

@@ -8,7 +8,7 @@
   MilliyGo Partner design tokens (light-only).
   Values are "R G B" triples so Tailwind opacity modifiers work (bg-brand/10).
   Brief: white surfaces, 1px borders #EEF0F3, ink #111111, muted #6B7280,
-  field #F2F3F5, brand #15803D, bright #16A34A, soft #E8F7EE, gold #F5B400.
+  field #F2F3F5, brand #FFC915 (sariq), on-brand #111, brand-ink #8A5B00, gold #F5B400.
 */
 :root,
 .light,
@@ -23,10 +23,18 @@
   --color-edge: 238 240 243;        /* #EEF0F3 */
   --color-edge-strong: 226 229 234; /* #E2E5EA */
 
-  --color-brand: 21 128 61;         /* #15803D */
-  --color-brand-dark: 22 101 52;    /* #166534 */
-  --color-brand-bright: 22 163 74;  /* #16A34A */
-  --color-brand-soft: 232 247 238;  /* #E8F7EE */
+  /* Brend — MilliyGo sarig'i (2026-12-22 egasi qarori). Sariq fonda matn qora (--color-on-brand),
+     "text-brand" esa o'qiladigan to'q sariq-jigarrang (--color-brand-ink). Yashil — faqat muvaffaqiyat (success). */
+  --color-brand: 255 201 21;        /* #FFC915 */
+  --color-brand-dark: 242 178 0;    /* #F2B200 hover */
+  --color-brand-bright: 255 212 59; /* #FFD43B */
+  --color-brand-soft: 255 247 214;  /* #FFF7D6 */
+  --color-brand-ink: 138 91 0;      /* #8A5B00 matn */
+  --color-on-brand: 17 17 17;       /* sariq ustidagi matn */
+
+  --color-success: 22 163 74;       /* #16A34A */
+  --color-success-soft: 232 247 238;/* #E8F7EE */
+  --color-success-ink: 21 128 61;   /* #15803D */
 
   --color-gold: 245 180 0;          /* #F5B400 */
   --color-gold-soft: 255 244 204;   /* #FFF4CC */
@@ -216,6 +224,8 @@ input[type='number'] { -moz-appearance: textfield; }
   --color-brand-dark: 29 78 216;     /* #1D4ED8 */
   --color-brand-bright: 59 130 246;  /* #3B82F6 */
   --color-brand-soft: 232 240 254;   /* #E8F0FE */
+  --color-brand-ink: 29 78 216;      /* do'kon: ko'k matn */
+  --color-on-brand: 255 255 255;
 }
 
 /* Stol QR plakatlari: ekranda yashirin; chop etishda faqat shu qatlam (A5, har stol alohida varaq) */

@@ -65,8 +65,8 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
               </button>
               <button
                 onClick={() => handle(true)}
-                className={`flex-1 h-12 rounded-2xl font-bold text-[15px] transition cursor-pointer text-white ${
-                  state.options.danger ? 'bg-danger hover:bg-danger-ink' : 'bg-brand hover:bg-brand-dark'
+                className={`flex-1 h-12 rounded-2xl font-bold text-[15px] transition cursor-pointer ${
+                  state.options.danger ? 'bg-danger hover:bg-danger-ink text-white' : 'bg-brand hover:bg-brand-dark text-on-brand'
                 }`}
               >
                 {state.options.confirmText || 'Tasdiqlash'}

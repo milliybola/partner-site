@@ -7,7 +7,7 @@ import { WaiterPickSheet } from '../../orders/components/queue/WaiterPickSheet';
 import { useRejectReason } from '../../../core/components/RejectReasonProvider';
 import type { Order, PaymentPart } from '../../orders/services/ordersApi';
 import { PaymentSheet } from '../../orders/components/queue/PaymentSheet';
-import { printReceipt as printReceiptUtil, printPreCheck as printPreCheckUtil } from '../../orders/utils/printing';
+import { printKitchenTicket, printReceipt as printReceiptUtil, printPreCheck as printPreCheckUtil } from '../../orders/utils/printing';
 import apiClient from '../../../core/api/client';
 import { useToast } from '../../../core/components/ToastProvider';
 import { useConfirm } from '../../../core/components/ConfirmProvider';
@@ -15,7 +15,17 @@ import { useShiftNotOpenPrompt } from '../../../core/components/useShiftNotOpenP
 import { getFilialUuid, getPartner, isCashier, isManager, isShop } from '../../../core/lib/session';
 import { getErrorMessage } from '../../../core/lib/errors';
 import { t } from '../../../core/i18n';
-import { OFFLINE_SHEET_EVENT, enqueuePayment, isNetworkError, isPaymentQueued } from '../../../core/lib/offline';
+import {
+  OFFLINE_SHEET_EVENT,
+  appendQueuedOrderItems,
+  enqueueOrder,
+  enqueuePayment,
+  isNetworkError,
+  isPaymentQueued,
+  newClientUuid,
+  queuedTableOrders,
+  withCache,
+} from '../../../core/lib/offline';
 import { normalizePayCode, usePaymentMethods } from '../../../core/lib/payments';
 import type { PayMethod } from '../../../core/lib/payments';
 import { cleanPhone, formatMoney, maskPhoneInput, minutesSince } from '../../../core/lib/format';
@@ -78,6 +88,8 @@ interface TableOrderModalProps {
 }
 
 type PaymentMethod = PayMethod;
+
+const UNDO_MS = 10_000; // adashib bosilgan taomni qaytarish oynasi (server: 15 s)
 
 /** To'lov usuli tanlagich — faqat hamkor yoqqan usullar (core/lib/payments.ts). */
 const PaymentPicker: React.FC<{ value: PaymentMethod; onChange: (v: PaymentMethod) => void }> = ({ value, onChange }) => {
@@ -218,6 +230,22 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
   }, [payMethods, editPaymentMethod]);
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [itemsChanged, setItemsChanged] = useState(false);
+  /** Oxirgi yaratish urinishi (takror yuborilsa client_uuid o'zgarmaydi) */
+  const createAttempt = useRef<{ key: string; uuid: string } | null>(null);
+  /** Internetsiz band stolga qo'shilgan taomlar shu navbat yozuviga yig'iladi (har bosish alohida buyurtma bo'lmasin) */
+  const offlineAddId = useRef<string | null>(null);
+  // Oxirgi qo'shilgan taomni qaytarish oynasi (backend: kitchen_lock.UNDO_SECONDS = 15 s; bu yerda 10 s — zaxira bilan)
+  const [undo, setUndo] = useState<{ itemUuid: string; qty: number; name: string; until: number } | null>(null);
+  const [undoNow, setUndoNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!undo) return;
+    const id = window.setInterval(() => {
+      const n = Date.now();
+      setUndoNow(n);
+      if (n >= undo.until) setUndo(null);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [undo]);
 
   const fetchCatalog = useCallback(async () => {
     setLoadingCatalog(true);
@@ -225,8 +253,11 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
     try {
       const partnerUuid = getPartner()?.uuid;
       if (!partnerUuid) throw new Error(t('tom.noPartner'));
-      const catsResponse = await apiClient.get(`partner/category/?partner=${partnerUuid}`);
-      const rawCats = catsResponse.data?.data?.categories || catsResponse.data?.categories || catsResponse.data?.data || catsResponse.data || [];
+      // Kassa (CreateOrderPage) bilan bir xil kesh kaliti: internet uzilsa oxirgi menyu ochiladi
+      const { data: rawCats } = await withCache(`catalog:${partnerUuid}`, async () => {
+        const catsResponse = await apiClient.get(`partner/category/?partner=${partnerUuid}`);
+        return catsResponse.data?.data?.categories || catsResponse.data?.categories || catsResponse.data?.data || catsResponse.data || [];
+      });
       // Kassa bilan bir xil: birlik narxi serverdan (`final_price`), aksiya (1+1/2+1)
       const mapped: Category[] = mapCategories(rawCats, mapPosProduct);
       const activeCats = mapped.filter((c) => c.is_active);
@@ -273,7 +304,8 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
     if (!orderUuid) return;
     setItemsError(null);
     try {
-      const response = await ordersApi.getOrderItems(orderUuid);
+      // Internetsiz: oxirgi ko'rilgan holat (taom qo'shish navbat orqali ishlaydi)
+      const { data: response } = await withCache(`table-items:${orderUuid}`, () => ordersApi.getOrderItems(orderUuid));
       const list = Array.isArray(response)
         ? response
         : response?.items
@@ -286,6 +318,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
       setOrderItems(list);
       // Server jami (aksiya, qo'lda chegirma, xizmat haqi) — stol oynasida shu ko'rsatiladi
       setOrderBill(response && !Array.isArray(response) && response.total_price !== undefined ? (response as ServerBill) : null);
+      return list as any[];
     } catch (err) {
       setItemsError(getErrorMessage(err, t('tom.itemsFail')));
     } finally {
@@ -377,17 +410,50 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
     }
     setSubmitting(true);
     setSubmitError(null);
+    const payload = {
+      ...(selfHall
+        ? { hall: selfHall.uuid, payment_method: prepaid?.method || 'CASH', ...(prepaid?.payments?.length ? { payments: prepaid.payments } : {}) }
+        : { table: table.uuid, payment_method: 'CASH' }), // stolda to'lov yaratishda so'ralmaydi — topshirishda olinadi
+      contact_phone: phoneDigits.length === 12 ? phoneDigits : undefined,
+      contact_name: contactName.trim() || undefined,
+      description: comment.trim() || undefined,
+      // Kassa bilan bir xil: promo qatorida to'langan + avto-sovg'a (server bepulni tasdiqlaydi)
+      items: buildPosItems(cart),
+    };
+    // Qurilma ID'si: internet uzilib qayta yuborilsa ham server bir marta yaratadi; aynan shu savat qayta
+    // yuborilsa — o'sha ID (server yaratib, javob yetmagan bo'lsa ham ikkinchi buyurtma ochilmaydi)
+    const attemptKey = JSON.stringify([payload, prepaid || null]);
+    const clientUuid = createAttempt.current?.key === attemptKey ? createAttempt.current.uuid : newClientUuid();
+    createAttempt.current = { key: attemptKey, uuid: clientUuid };
     try {
-      const created = await ordersApi.createDineInOrder({
-        ...(selfHall
-          ? { hall: selfHall.uuid, payment_method: prepaid?.method || 'CASH', ...(prepaid?.payments?.length ? { payments: prepaid.payments } : {}) }
-          : { table: table.uuid, payment_method: 'CASH' }), // stolda to'lov yaratishda so'ralmaydi — topshirishda olinadi
-        contact_phone: phoneDigits.length === 12 ? phoneDigits : undefined,
-        contact_name: contactName.trim() || undefined,
-        description: comment.trim() || undefined,
-        // Kassa bilan bir xil: promo qatorida to'langan + avto-sovg'a (server bepulni tasdiqlaydi)
-        items: buildPosItems(cart),
-      });
+      let created: any;
+      try {
+        created = await ordersApi.createDineInOrder({ ...payload, client_uuid: clientUuid });
+      } catch (err) {
+        if (!isNetworkError(err)) throw err;
+        // Internet yo'q: navbatga yoziladi (internet qaytgach o'zi yuboriladi), oshxona cheki shu yerda chiqadi.
+        // Shu stolga internetsiz ochilgan buyurtma navbatda bo'lsa — taomlar o'shanga qo'shiladi (stolda bitta hisob)
+        const pending = selfHall ? undefined : queuedTableOrders(table.uuid).find((o) => !isPaymentQueued(o.id));
+        if (!pending || !appendQueuedOrderItems(pending.id, payload.items, total)) {
+          enqueueOrder({ id: clientUuid, kind: 'DINE_IN', payload: { ...payload, client_uuid: clientUuid }, label: placeLabel, total });
+        }
+        printKitchenTicket({
+          table_number: placeLabel,
+          delivery_type: 'DINE_IN',
+          description: payload.description,
+          items: cart.map((i) => ({
+            name: i.packaging ? `${i.product.name} (${i.packaging.name})` : i.product.name,
+            quantity: i.quantity,
+            options: (i.options || []).map((o) => o.name).join(', '),
+          })),
+        }).catch(() => undefined);
+        createAttempt.current = null;
+        clearDraft(table.uuid);
+        toast.info(t('offline.tableQueued', { n: placeLabel }));
+        onClose(true);
+        return;
+      }
+      createAttempt.current = null;
       clearDraft(table.uuid);
       if (selfHall) {
         const uuid = created?.data?.uuid || created?.uuid;
@@ -495,11 +561,81 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
         onClose(true);
         return;
       }
+      const list = await fetchOrderItems();
+      setItemsChanged(true);
+      // Taom darhol oshxonaga ketdi — adashib bosilgan bo'lsa, qisqa vaqt «Bekor qilish» (server ham shuncha ruxsat beradi)
+      const optKey = (names: string[]) => [...names].sort().join('|');
+      const wantOpts = optKey((cfg?.options ?? []).map((o) => o.name));
+      const row = (list || []).find(
+        (i: any) =>
+          (i.product_uuid || i.product?.uuid) === product.uuid &&
+          optKey((i.options || []).map((o: any) => o.name)) === wantOpts &&
+          (i.packaging_name || null) === (cfg?.packaging?.name || null),
+      );
+      if (row?.uuid) {
+        setUndo({ itemUuid: row.uuid, qty: cfg?.quantity ?? 1, name: product.name, until: Date.now() + UNDO_MS });
+      } else {
+        toast.success(t('tom.added', { n: product.name }));
+      }
+    } catch (err) {
+      if (isNetworkError(err) && !selfHall) queueOfflineAdd(product, cfg);
+      else toast.error(getErrorMessage(err, t('tom.addFail')));
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  /**
+   * Internet yo'q, stol band: taom shu stolga qo'shimcha buyurtma bo'lib navbatga yoziladi (server stolda bir nechta
+   * buyurtmani qo'llaydi, hisob oynasi ularni birga ko'rsatadi). Oyna ochiq turganda bosilganlar bitta yozuvga yig'iladi.
+   */
+  const queueOfflineAdd = (product: Product, cfg?: LineConfig) => {
+    const qty = cfg?.quantity ?? 1;
+    const item = {
+      product_uuid: product.uuid,
+      quantity: qty,
+      ...(cfg?.options.length ? { options: cfg.options.map((o) => o.uuid) } : {}),
+      ...(cfg?.packaging ? { packaging: cfg.packaging.uuid } : {}),
+    };
+    const price = unitPrice(product, cfg?.options ?? [], cfg?.packaging ?? null) * qty;
+    try {
+      const merged = offlineAddId.current ? appendQueuedOrderItems(offlineAddId.current, [item], price) : false;
+      if (!merged) {
+        const id = newClientUuid();
+        if (!orderUuid) return;
+        // Yangi buyurtma emas — serverdagi shu stol buyurtmasiga qo'shiladi (stolda ikkinchi hisob ochilmaydi)
+        enqueueOrder({ id, kind: 'DINE_IN', add_to: orderUuid, payload: { table: table.uuid, items: [item] }, label: `${placeLabel} +`, total: price });
+        offlineAddId.current = id;
+      }
+    } catch (qErr) {
+      toast.error(getErrorMessage(qErr, t('tom.addFail')));
+      return;
+    }
+    printKitchenTicket({
+      table_number: placeLabel,
+      delivery_type: 'DINE_IN',
+      items: [{
+        name: cfg?.packaging ? `${product.name} (${cfg.packaging.name})` : product.name,
+        quantity: qty,
+        options: (cfg?.options ?? []).map((o) => o.name).join(', '),
+      }],
+    }).catch(() => undefined);
+    setItemsChanged(true);
+    toast.info(t('offline.tableAddQueued', { n: placeLabel, p: qty > 1 ? `${product.name} × ${qty}` : product.name }));
+  };
+
+  const handleUndoAdd = async () => {
+    if (!orderUuid || !undo || actionLoading) return;
+    const u = undo;
+    setUndo(null);
+    setActionLoading(u.itemUuid);
+    try {
+      await ordersApi.removeOrderItems(orderUuid, { items: [{ item_uuid: u.itemUuid, quantity: u.qty }] });
       await fetchOrderItems();
       setItemsChanged(true);
-      toast.success(t('tom.added', { n: product.name }));
+      toast.info(t('tom.undone', { n: u.name }));
     } catch (err) {
-      toast.error(getErrorMessage(err, t('tom.addFail')));
+      toast.error(getErrorMessage(err, t('tom.removeFail')));
     } finally {
       setActionLoading(null);
     }
@@ -719,7 +855,7 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
                         <span className="absolute inset-0 bg-surface/70 flex items-center justify-center text-[12px] font-extrabold text-danger-ink">{t('tom.soldOut')}</span>
                       )}
                       {qty > 0 && (
-                        <span className="absolute top-1.5 right-1.5 min-w-[26px] h-[26px] px-1.5 rounded-full bg-brand text-white text-[13px] font-extrabold flex items-center justify-center">
+                        <span className="absolute top-1.5 right-1.5 min-w-[26px] h-[26px] px-1.5 rounded-full bg-brand text-on-brand text-[13px] font-extrabold flex items-center justify-center">
                           {qty}
                         </span>
                       )}
@@ -880,6 +1016,21 @@ export const TableOrderModal: React.FC<TableOrderModalProps> = ({ table, onClose
             <EmptyState icon={<ShoppingBag className="w-7 h-7" />} title={t('tom.orderEmpty')} description={shop ? t('tom.addFromGoods') : t('tom.addFromMenu')} className="py-8" />
           ) : (
             <div className="space-y-2">
+              {undo && (
+                <div className="sticky top-0 z-10 rounded-2xl bg-ink text-white px-3.5 py-2.5 flex items-center gap-3 shadow-lg">
+                  <div className="min-w-0 flex-1 text-[13px] font-semibold truncate">
+                    {t('tom.added', { n: undo.qty > 1 ? `${undo.name} × ${undo.qty}` : undo.name })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleUndoAdd}
+                    disabled={!!actionLoading}
+                    className="shrink-0 rounded-xl bg-white text-ink px-3 py-1.5 text-[13px] font-extrabold tabular-nums active:scale-95 disabled:opacity-60"
+                  >
+                    {t('tom.undo')} · {Math.max(0, Math.ceil((undo.until - undoNow) / 1000))}
+                  </button>
+                </div>
+              )}
               {orderItems.map((item, idx) => {
                 const name = item.product_name || item.name || item.product?.name || t('courier.unknown');
                 const price = Number(item.price_at_time_of_order || item.product?.price || 0);

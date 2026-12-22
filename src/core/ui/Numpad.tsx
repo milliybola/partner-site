@@ -44,7 +44,7 @@ export const Numpad: React.FC<{
         <button
           type="button"
           onClick={confirm}
-          className="w-full h-12 rounded-2xl bg-brand text-white font-bold flex items-center justify-center gap-2 active:opacity-90"
+          className="w-full h-12 rounded-2xl bg-brand text-on-brand font-bold flex items-center justify-center gap-2 active:opacity-90"
         >
           <Check className="w-5 h-5" /> Tayyor
         </button>

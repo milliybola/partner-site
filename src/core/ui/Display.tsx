@@ -45,8 +45,8 @@ export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 
 
 const TONES: Record<BadgeTone, string> = {
   neutral: 'bg-field text-muted',
-  success: 'bg-brand-soft text-brand',
-  brand: 'bg-brand text-white',
+  success: 'bg-success-soft text-success-ink',
+  brand: 'bg-brand text-on-brand',
   warning: 'bg-warning-soft text-warning-ink',
   danger: 'bg-danger-soft text-danger-ink',
   info: 'bg-info-soft text-info',
@@ -85,7 +85,7 @@ export const StatCard: React.FC<{
   return (
     <div className={`bg-surface border border-edge rounded-2xl p-4 min-w-0 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-muted truncate">{label}</span>
+        <span className="text-[13px] font-semibold text-muted leading-tight line-clamp-2 break-words">{label}</span>
         {icon && <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconTone}`}>{icon}</span>}
       </div>
       <div className="mt-2 text-[22px] md:text-[24px] font-black text-ink tracking-tightest leading-none truncate">{value}</div>
@@ -181,7 +181,7 @@ export const InlineAlert: React.FC<{
     danger: 'bg-danger-soft text-danger-ink',
     warning: 'bg-warning-soft text-warning-ink',
     info: 'bg-info-soft text-info',
-    success: 'bg-brand-soft text-brand',
+    success: 'bg-success-soft text-success-ink',
   }[tone];
   return (
     <div className={`flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-[14px] font-medium ${t} ${className}`} role={tone === 'danger' ? 'alert' : undefined}>

@@ -152,7 +152,8 @@ export const usePosStatus = (enabled: boolean): StatusItem[] => {
       : shift
         ? {
             id: 'shift',
-            tone: 'ok',
+            // 18 soatdan ko'p ochiq smena — kecha yopilmagan: qizil
+            tone: Date.now() - (parseDate(shift.opened_at)?.getTime() ?? Date.now()) > 18 * 3_600_000 ? 'bad' : 'ok',
             icon: Clock,
             text: t('bar.shiftOpen', { name: shift.opened_by_name || '—', time: shiftTime(shift.opened_at) }),
             hint: shift.filial_name || undefined, // A3: qaysi filial smenasi

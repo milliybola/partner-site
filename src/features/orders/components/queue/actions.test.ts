@@ -48,10 +48,10 @@ describe('Tez rejim tugmalari', () => {
     expect(kinds(r).secondary).toEqual(['assign_courier']);
   });
 
-  it('kutilayotgan buyurtma: qabul qilish / rad etish; QR buyurtma — «Tasdiqlash» (Tez rejimda ham tasdiq shart)', () => {
+  it('kutilayotgan buyurtma: qabul qilish / rad etish; QR buyurtma ham «Qabul qilish» (bitta harakat — bitta so\'z, Tez rejimda ham shart)', () => {
     expect(kinds(getQueueActions(mk({ status: 'PENDING' }), fast))).toEqual({ primary: 'accept', secondary: [], danger: 'reject' });
     const qr = getQueueActions(mk({ status: 'PENDING', delivery_type: 'DINE_IN', order_source: 'QR' } as Partial<Order>), fast);
-    expect(qr.primary).toMatchObject({ kind: 'accept', label: 'Tasdiqlash' });
+    expect(qr.primary).toMatchObject({ kind: 'accept', label: 'Qabul qilish' });
   });
 
   it('o\'z-o\'ziga xizmat zali: Tez rejimda ham «Tayyor» asosiy, berish ikkinchi darajali', () => {

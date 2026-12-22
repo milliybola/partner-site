@@ -33,7 +33,7 @@ export const NeighborhoodChecklist: React.FC<NeighborhoodChecklistProps> = ({ ne
                 className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border-2 transition-colors ${
                   saved
                     ? saved.is_active
-                      ? 'bg-brand-bright border-brand-bright text-white'
+                      ? 'bg-brand-bright border-brand-bright text-on-brand'
                       : 'bg-danger-soft border-danger/40 text-danger-ink'
                     : isPending
                       ? 'bg-gold border-gold text-ink'

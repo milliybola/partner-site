@@ -1350,7 +1350,7 @@ const CreateOrderPage: React.FC = () => {
                     type="button"
                     onClick={() => setActiveCategoryUuid(c.uuid)}
                     className={`shrink-0 h-10 px-4 rounded-xl text-[13px] font-bold whitespace-nowrap transition cursor-pointer ${
-                      active ? 'bg-brand text-white' : 'bg-surface border border-edge text-ink hover:bg-field'
+                      active ? 'bg-brand text-on-brand' : 'bg-surface border border-edge text-ink hover:bg-field'
                     }`}
                   >
                     {c.name}
@@ -1373,7 +1373,7 @@ const CreateOrderPage: React.FC = () => {
                     aria-current={active ? 'true' : undefined}
                     onClick={() => setActiveCategoryUuid(c.uuid)}
                     className={`shrink-0 min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[14px] font-bold transition cursor-pointer ${
-                      active ? 'bg-brand text-white' : 'bg-surface border border-edge text-ink hover:bg-field'
+                      active ? 'bg-brand text-on-brand' : 'bg-surface border border-edge text-ink hover:bg-field'
                     }`}
                   >
                     <span className="min-w-0 line-clamp-2 leading-snug">{c.name}</span>
@@ -1446,7 +1446,7 @@ const CreateOrderPage: React.FC = () => {
                           </span>
                         )}
                         {qty > 0 && (
-                          <span className="absolute top-2 right-2 min-w-[28px] h-7 px-2 rounded-full bg-brand text-white text-[13px] font-extrabold flex items-center justify-center">
+                          <span className="absolute top-2 right-2 min-w-[28px] h-7 px-2 rounded-full bg-brand text-on-brand text-[13px] font-extrabold flex items-center justify-center">
                             {qty}
                           </span>
                         )}
@@ -1523,7 +1523,7 @@ const CreateOrderPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setCartSheetOpen(true)}
-            className="lg:hidden fixed z-30 left-4 right-4 md:left-auto md:right-8 md:w-[400px] bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+10px)] md:bottom-5 h-14 px-4 rounded-2xl bg-brand text-white shadow-pop flex items-center justify-between gap-3 cursor-pointer animate-slide-up"
+            className="lg:hidden fixed z-30 left-4 right-4 md:left-auto md:right-8 md:w-[400px] bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+10px)] md:bottom-5 h-14 px-4 rounded-2xl bg-brand text-on-brand shadow-pop flex items-center justify-between gap-3 cursor-pointer animate-slide-up"
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <span className="min-w-[28px] h-7 px-2 rounded-lg bg-white/20 text-[14px] font-extrabold flex items-center justify-center">{itemsCount}</span>

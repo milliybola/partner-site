@@ -79,7 +79,7 @@ export const getQueueActions = (order: Order, rawCtx: ActionContext): { primary?
         primary: {
           kind: 'accept',
           // Stol QR buyurtmasini tasdiqlagan xodim buyurtmaning ofitsianti bo'ladi
-          label: order.order_source === 'QR' ? t('act.confirm') : t('act.accept'),
+          label: t('act.accept'),
           tone: 'primary',
         },
         secondary,

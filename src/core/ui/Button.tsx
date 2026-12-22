@@ -5,8 +5,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dang
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-brand text-white hover:bg-brand-dark active:bg-brand-dark disabled:bg-brand/50',
-  success: 'bg-brand-bright text-white hover:bg-brand active:bg-brand disabled:bg-brand-bright/50',
+  primary: 'bg-brand text-on-brand hover:bg-brand-dark active:bg-brand-dark disabled:bg-brand/50',
+  success: 'bg-success text-white hover:bg-success-ink active:bg-success-ink disabled:bg-success/50',
   secondary: 'bg-field text-ink hover:bg-edge-strong active:bg-edge-strong',
   outline: 'bg-surface text-ink border border-edge-strong hover:bg-field',
   ghost: 'bg-transparent text-ink hover:bg-field',
@@ -68,7 +68,7 @@ export const IconButton: React.FC<IconButtonProps> = ({ label, variant = 'ghost'
       ${variant === 'secondary' ? 'bg-field text-ink hover:bg-edge-strong' : ''}
       ${variant === 'outline' ? 'bg-surface border border-edge-strong text-ink hover:bg-field' : ''}
       ${variant === 'danger-soft' ? 'text-danger-ink hover:bg-danger-soft' : ''}
-      ${variant === 'primary' ? 'bg-brand text-white hover:bg-brand-dark' : ''}
+      ${variant === 'primary' ? 'bg-brand text-on-brand hover:bg-brand-dark' : ''}
       ${className}`}
     {...rest}
   >

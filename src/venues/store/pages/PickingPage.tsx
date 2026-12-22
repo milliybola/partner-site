@@ -224,7 +224,7 @@ const PickingPage: React.FC = () => {
                       }`}
                     >
                       {!pending && (
-                        <span className={`w-8 h-8 rounded-xl border-2 flex items-center justify-center shrink-0 ${on ? 'bg-brand border-brand text-white' : 'border-edge-strong'}`}>
+                        <span className={`w-8 h-8 rounded-xl border-2 flex items-center justify-center shrink-0 ${on ? 'bg-brand border-brand text-on-brand' : 'border-edge-strong'}`}>
                           {on && <Check className="w-5 h-5" />}
                         </span>
                       )}

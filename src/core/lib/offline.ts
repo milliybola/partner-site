@@ -126,6 +126,11 @@ export interface QueuedOrder {
   error?: string;
   /** Bor bo'lsa — bu yozuv buyurtma yaratish emas, to'lov/yakunlash (`kind` e'tiborsiz) */
   payment?: QueuedPayment;
+  /**
+   * Bor bo'lsa — yangi buyurtma emas: serverdagi shu buyurtmaga taom qo'shish (`add-items`, payload.items).
+   * Internetsiz band stolga qo'shilgan taomlar shunday ketadi — stolda ikkinchi buyurtma ochilmaydi.
+   */
+  add_to?: string;
   /** Vaqtinchalik server xatosidan (5xx, 408, 429) keyin: shu vaqtgacha avtomatik qayta yuborilmaydi */
   retry_at?: string;
   /** Ketma-ket vaqtinchalik xatolar soni — kechikish shunga qarab oshadi */
@@ -230,6 +235,24 @@ export const enqueueOrder = (o: Omit<QueuedOrder, 'created_at' | 'actor' | 'fili
   if (queue.some((x) => x.id === o.id)) return; // ikki marta bosish — bitta yozuv
   saveQueue([...queue, { ...o, payload, actor, filial, created_at: new Date().toISOString() }], actor);
 };
+/**
+ * Navbatdagi (hali yuborilmagan, rad etilmagan, to'lovi navbatda bo'lmagan) buyurtmaga qatorlar qo'shadi.
+ * Internetsiz band stolga taom qo'shishda har bosish alohida buyurtma bo'lib ketmasin. Topilmasa — false.
+ */
+export const appendQueuedOrderItems = (id: string, items: unknown[], addTotal: number): boolean => {
+  const actor = currentActor();
+  if (!actor || flushing || isPaymentQueued(id)) return false;
+  const queue = getQueue(actor);
+  const idx = queue.findIndex((o) => o.id === id && !o.payment && !o.error && !o.shift_wait);
+  if (idx < 0) return false;
+  const cur = queue[idx];
+  const prev = Array.isArray(cur.payload.items) ? (cur.payload.items as unknown[]) : [];
+  const next = [...queue];
+  next[idx] = { ...cur, payload: { ...cur.payload, items: [...prev, ...items] }, total: cur.total + Math.round(Number(addTotal) || 0) };
+  saveQueue(next, actor);
+  return true;
+};
+
 /** To'lov yozuvi id si — bitta buyurtmaga bitta (ikki marta to'lov olinmasin) */
 export const paymentQueueId = (orderUuid: string) => `pay:${orderUuid}`;
 
@@ -262,7 +285,7 @@ const paidUuidsOf = (o: QueuedOrder): string[] => {
 
 /** Joriy xodim navbatidagi, shu stolga internetsiz ochilgan (hali serverga yetmagan) buyurtmalar */
 export const queuedTableOrders = (tableUuid: string): QueuedOrder[] =>
-  getQueue().filter((o) => !o.payment && !o.error && o.kind === 'DINE_IN' && o.payload.table === tableUuid);
+  getQueue().filter((o) => !o.payment && !o.add_to && !o.error && o.kind === 'DINE_IN' && o.payload.table === tableUuid);
 
 /**
  * Stol hisobini internetsiz to'lash (butun stol yoki tanlangan buyurtmalar, faqat BITTA usul — `bill/pay` aralashni
@@ -717,10 +740,13 @@ export async function flushQueue(
           } else if (isPaymentItem(cur)) {
             order = await sendPayment(cur);
             paidUuids = cur.payment.collect ? [cur.payment.order_uuid] : [];
+          } else if (cur.add_to) {
+            // Serverdagi buyurtmaga taom qo'shish; client_uuid — javob yetmay qayta yuborilsa ikki marta qo'shilmaydi
+            order = (await apiClient.post(`orders/partner-pos/${cur.add_to}/add-items/`, { items: cur.payload.items, client_uuid: cur.id })).data?.data;
           } else {
             order = (await apiClient.post(ENDPOINT[cur.kind], { ...cur.payload, client_uuid: cur.id })).data?.data;
           }
-          const createdUuid = !isPaymentItem(cur) ? (order as { uuid?: string } | undefined)?.uuid : undefined;
+          const createdUuid = !isPaymentItem(cur) && !cur.add_to ? (order as { uuid?: string } | undefined)?.uuid : undefined;
           saveQueue(linkCreated(getQueue(actor).filter((o) => o.id !== cur.id), cur.id, createdUuid), actor);
           const sentList = getSentPayments(actor);
           if (paidUuids.length && !sentList.some((s) => s.id === cur.id)) {

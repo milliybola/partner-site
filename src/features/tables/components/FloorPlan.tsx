@@ -57,7 +57,7 @@ const positionsOf = (tables: TableModel[]): Record<string, Pos> => {
 
 type Kind = 'free' | 'busy' | 'wait' | 'ready' | 'reserved' | 'draft' | 'inactive';
 const TONE: Record<Kind, { tile: string; chair: string; text: string }> = {
-  free: { tile: 'bg-brand-bright', chair: 'bg-brand-bright', text: 'text-white' },
+  free: { tile: 'bg-success', chair: 'bg-success', text: 'text-white' },
   busy: { tile: 'bg-danger', chair: 'bg-danger', text: 'text-white' },
   wait: { tile: 'bg-warning', chair: 'bg-warning', text: 'text-ink' },
   ready: { tile: 'bg-info', chair: 'bg-info', text: 'text-white' },
@@ -135,7 +135,15 @@ const PlanTile: React.FC<{
       <Chairs count={ch.side} dir="left" cls={tone.chair} />
       <Chairs count={ch.side} dir="right" cls={tone.chair} />
       <span className={`absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center ${tone.text}`}>
-        <span className={`${o || draft ? 'text-[28px]' : 'text-[32px]'} font-black leading-none tracking-tightest max-w-full truncate`}>{label}</span>
+        {/* Uzun nom («Supa 1», «VIP xona») kesilmasin: shrift nom uzunligiga qarab kichrayadi, 2 qatorgacha */}
+        <span
+          className={`${
+            label.length <= 3 ? (o || draft ? 'text-[28px]' : 'text-[32px]') : label.length <= 6 ? 'text-[20px]' : 'text-[15px]'
+          } font-black leading-[1.05] tracking-tightest max-w-full break-words line-clamp-2`}
+          title={label}
+        >
+          {label}
+        </span>
         {o ? (
           // Band stol (YesPOS kabi): raqam va kim ochgani; summa sarlavhada, tafsilot stol bosilganda
           <span className="mt-0.5 text-[12px] font-extrabold opacity-95 leading-tight max-w-full truncate inline-flex items-center gap-0.5" title={mins !== null ? `${mins}′` : undefined}>
@@ -359,7 +367,7 @@ export const FloorPlan: React.FC<{
                   type="button"
                   onClick={() => arrange(rowsWanted, col)}
                   disabled={saving}
-                  className={`h-8 rounded-lg px-2.5 text-[13px] font-bold cursor-pointer ${byColumn === col ? 'bg-brand text-white' : 'text-muted hover:bg-field hover:text-ink'}`}
+                  className={`h-8 rounded-lg px-2.5 text-[13px] font-bold cursor-pointer ${byColumn === col ? 'bg-brand text-on-brand' : 'text-muted hover:bg-field hover:text-ink'}`}
                 >
                   {col ? t('fp.byColumn') : t('fp.byRow')}
                 </button>

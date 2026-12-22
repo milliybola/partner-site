@@ -143,7 +143,7 @@ const PaymentForm: React.FC<Props & { order: Order }> = ({ order, saving, onClos
             onClick={() => setMixed((v) => !v)}
             aria-pressed={mixed}
             className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] font-bold cursor-pointer transition ${
-              mixed ? 'bg-brand text-white' : 'bg-field text-ink hover:bg-edge'
+              mixed ? 'bg-brand text-on-brand' : 'bg-field text-ink hover:bg-edge'
             }`}
           >
             <Split className="w-4 h-4" /> {t('pay.mixed')}

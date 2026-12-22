@@ -405,7 +405,7 @@ export const TableActionsSheet: React.FC<{
     <Sheet open={!!table} onClose={onClose} size="sm" title={table ? `Stol ${table.table_number}` : ''} subtitle={table ? TABLE_STATUS_LABEL[table.status] : ''}>
       {table && (
         <div className="space-y-2 pb-2">
-          <button type="button" className={`${row} bg-brand text-white justify-center`} onClick={() => onOpenOrder(table)}>
+          <button type="button" className={`${row} bg-brand text-on-brand justify-center`} onClick={() => onOpenOrder(table)}>
             <CheckCircle className="w-5 h-5" /> {table.current_order ? 'Buyurtmani ochish' : 'Buyurtma yaratish'}
           </button>
           <button type="button" className={`${row} bg-field text-ink`} onClick={() => onOpenBill(table)}>

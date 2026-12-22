@@ -298,14 +298,14 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ orderUuid, order
                       <span className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[14px] font-semibold text-ink truncate">{p.name}</span>
                         {inOrder > 0 && (
-                          <span className="shrink-0 min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand text-white text-[12px] font-extrabold flex items-center justify-center tabular-nums" title="Buyurtmada">
+                          <span className="shrink-0 min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand text-on-brand text-[12px] font-extrabold flex items-center justify-center tabular-nums" title="Buyurtmada">
                             ×{inOrder}
                           </span>
                         )}
                       </span>
                       <span className="block text-[13px] text-brand font-bold tabular-nums">{formatMoney(p.price)}</span>
                     </span>
-                    <span className="w-9 h-9 rounded-xl bg-brand text-white flex items-center justify-center shrink-0">
+                    <span className="w-9 h-9 rounded-xl bg-brand text-on-brand flex items-center justify-center shrink-0">
                       {actionLoading === p.uuid ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                     </span>
                   </button>

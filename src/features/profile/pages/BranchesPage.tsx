@@ -534,7 +534,7 @@ const BranchesPage: React.FC = () => {
                   className={`w-full flex items-center gap-3 p-3 min-h-[56px] rounded-2xl border text-left cursor-pointer transition
                     ${on ? 'border-brand bg-brand-soft' : 'border-edge hover:bg-field'}`}
                 >
-                  <span className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${on ? 'bg-brand border-brand text-white' : 'border-edge bg-surface'}`}>
+                  <span className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${on ? 'bg-brand border-brand text-on-brand' : 'border-edge bg-surface'}`}>
                     {on && <span className="text-[14px] leading-none font-black">✓</span>}
                   </span>
                   <span className="min-w-0 flex-1">

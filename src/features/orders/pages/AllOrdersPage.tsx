@@ -473,7 +473,7 @@ const AllOrdersPage: React.FC = () => {
             >
               <SlidersHorizontal className="w-5 h-5" />
               {activeFilterCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[11px] font-extrabold flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[11px] font-extrabold flex items-center justify-center">
                   {activeFilterCount}
                 </span>
               )}

@@ -49,8 +49,8 @@ const StoreHomePage: React.FC = () => {
       </div>
 
       <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Bugungi buyurtmalar" value={loading ? '…' : stats?.orders ?? '—'} icon={<ShoppingBag className="w-4 h-4" />} />
-        <StatCard label="Bugungi tushum" value={loading ? '…' : stats ? formatMoney(stats.revenue) : '—'} icon={<Banknote className="w-4 h-4" />} tone="gold" />
+        <StatCard label="Buyurtmalar" value={loading ? '…' : stats?.orders ?? '—'} icon={<ShoppingBag className="w-4 h-4" />} />
+        <StatCard label="Tushum" value={loading ? '…' : stats ? formatMoney(stats.revenue) : '—'} icon={<Banknote className="w-4 h-4" />} tone="gold" />
         <StatCard label="O'rtacha chek" value={loading ? '…' : stats?.avgCheck !== undefined ? formatMoney(stats.avgCheck) : '—'} icon={<Receipt className="w-4 h-4" />} tone="info" />
         {posStage && (
         <StatCard

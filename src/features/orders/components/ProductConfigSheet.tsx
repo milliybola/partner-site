@@ -168,7 +168,7 @@ const Inner: React.FC<{ product: PosProduct; onClose: () => void; onConfirm: (cf
                       }`}
                     >
                       {on && (
-                        <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-brand text-white flex items-center justify-center">
+                        <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-brand text-on-brand flex items-center justify-center">
                           <Check className="w-3.5 h-3.5" />
                         </span>
                       )}
@@ -198,7 +198,7 @@ const Inner: React.FC<{ product: PosProduct; onClose: () => void; onConfirm: (cf
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <span className={`w-5 h-5 shrink-0 flex items-center justify-center border-2 ${g.max_select === 1 ? 'rounded-full' : 'rounded-md'} ${on ? 'bg-brand border-brand text-white' : 'border-edge-strong'}`}>
+                      <span className={`w-5 h-5 shrink-0 flex items-center justify-center border-2 ${g.max_select === 1 ? 'rounded-full' : 'rounded-md'} ${on ? 'bg-brand border-brand text-on-brand' : 'border-edge-strong'}`}>
                         {on && <Check className="w-3.5 h-3.5" />}
                       </span>
                       <span className="text-[14px] font-semibold text-ink truncate">{o.name}{!o.is_available && ' (tugagan)'}</span>

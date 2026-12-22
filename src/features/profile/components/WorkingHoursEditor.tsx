@@ -79,7 +79,7 @@ export const WorkingHoursEditor: React.FC<{
               aria-pressed={on}
               onClick={() => onChange({ ...value, [d.key]: !on })}
               className={`h-11 rounded-xl text-[13px] font-bold transition cursor-pointer disabled:cursor-default
-                ${on ? 'bg-brand text-white' : 'bg-field text-muted'} ${disabled ? 'opacity-80' : 'hover:brightness-95'}`}
+                ${on ? 'bg-brand text-on-brand' : 'bg-field text-muted'} ${disabled ? 'opacity-80' : 'hover:brightness-95'}`}
             >
               {d.short}
             </button>

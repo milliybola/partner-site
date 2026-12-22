@@ -4,7 +4,6 @@ import type { Order } from '../../../features/orders/services/ordersApi';
 import { ElapsedChip } from '../../../features/orders/components/queue/OrderCard';
 import { itemName, orderNo } from '../../../features/orders/components/queue/actions';
 import { Badge, Button, EmptyState, ErrorState, PageHeader, SkeletonList, Tabs } from '../../../core/ui';
-import { useRejectReason } from '../../../core/components/RejectReasonProvider';
 import { parseDate } from '../../../core/lib/format';
 import { useLiveOrders } from '../../shared/useLiveOrders';
 
@@ -46,8 +45,7 @@ const Ticket: React.FC<{
   busy: boolean;
   onAdvance?: () => void;
   advanceLabel?: string;
-  onReject?: () => void;
-}> = ({ order, now, fresh, busy, onAdvance, advanceLabel, onReject }) => (
+}> = ({ order, now, fresh, busy, onAdvance, advanceLabel }) => (
   <article className={`bg-surface rounded-2xl border p-4 space-y-3 ${fresh ? 'animate-new-order border-brand-bright' : 'border-edge'}`}>
     <header className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 min-w-0">
@@ -81,18 +79,12 @@ const Ticket: React.FC<{
       </div>
     )}
 
-    {(onAdvance || onReject) && (
-      <div className="flex gap-2 pt-1">
-        {onReject && (
-          <Button variant="danger-soft" size="lg" disabled={busy} onClick={onReject}>
-            Rad etish
-          </Button>
-        )}
-        {onAdvance && (
-          <Button variant="primary" size="lg" block loading={busy} onClick={onAdvance}>
-            {advanceLabel}
-          </Button>
-        )}
+    {/* Oshpaz rad eta olmaydi (egasi qarori 2026-12-22) — rad etish faqat kassir/menejerda, Buyurtmalar bo'limida */}
+    {onAdvance && (
+      <div className="pt-1">
+        <Button variant="primary" size="lg" block loading={busy} onClick={onAdvance}>
+          {advanceLabel}
+        </Button>
       </div>
     )}
   </article>
@@ -101,7 +93,6 @@ const Ticket: React.FC<{
 /** Restoran: oshxona (KDS) ekrani — navbat Yangi → Tayyorlanmoqda → Tayyor, katta shrift va katta tugmalar. */
 const KitchenPage: React.FC = () => {
   const { orders, loading, error, refresh, busyUuid, freshUuids, isConnected, setStatus } = useLiveOrders();
-  const askRejectReason = useRejectReason();
   const [tab, setTab] = useState<Column>('NEW');
   const [now, setNow] = useState(() => Date.now());
 
@@ -117,15 +108,10 @@ const KitchenPage: React.FC = () => {
     ) as Record<Column, Order[]>;
   }, [orders]);
 
-  const reject = async (o: Order) => {
-    const reason = await askRejectReason({ orderLabel: orderNo(o) });
-    if (reason) await setStatus(o, 'REJECTED', 'Buyurtma rad etildi', reason);
-  };
-
   const renderTicket = (col: Column, o: Order) => {
     const common = { order: o, now, fresh: freshUuids.has(o.uuid), busy: busyUuid === o.uuid };
     if (col === 'NEW')
-      return <Ticket key={o.uuid} {...common} advanceLabel="Qabul qilish" onAdvance={() => setStatus(o, 'ACCEPTED')} onReject={() => reject(o)} />;
+      return <Ticket key={o.uuid} {...common} advanceLabel="Qabul qilish" onAdvance={() => setStatus(o, 'ACCEPTED')} />;
     if (col === 'COOKING')
       return o.status === 'PREPARING' ? (
         <Ticket key={o.uuid} {...common} advanceLabel="Tayyor" onAdvance={() => setStatus(o, 'READY_FOR_PICKUP', `${orderNo(o)} tayyor`)} />

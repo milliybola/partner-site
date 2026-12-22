@@ -703,7 +703,7 @@ const CatalogPage: React.FC = () => {
           type="button"
           onClick={openCreate}
           aria-label={`${w.product} qo'shish`}
-          className="md:hidden fixed right-4 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+16px)] z-30 h-14 pl-4 pr-5 rounded-2xl bg-brand text-white font-extrabold text-[15px] shadow-pop flex items-center gap-2 active:bg-brand-dark"
+          className="md:hidden fixed right-4 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+16px)] z-30 h-14 pl-4 pr-5 rounded-2xl bg-brand text-on-brand font-extrabold text-[15px] shadow-pop flex items-center gap-2 active:bg-brand-dark"
         >
           <Plus className="w-5 h-5" /> {w.product}
         </button>

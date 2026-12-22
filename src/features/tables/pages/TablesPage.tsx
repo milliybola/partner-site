@@ -36,7 +36,7 @@ import type { RealtimeEvent } from '../../../core/realtime/RealtimeProvider';
 import { useWorkMode } from '../../../core/lib/workMode';
 import { getPartner, isCashier, isManager as isManagerRole } from '../../../core/lib/session';
 import { getErrorMessage } from '../../../core/lib/errors';
-import { applyQueuedPayments } from '../../../core/lib/offline';
+import { applyQueuedPayments, currentFilial, withCache } from '../../../core/lib/offline';
 import { formatMoney, minutesSince } from '../../../core/lib/format';
 import { Button, EmptyState, ErrorState, IconButton, PageHeader, Skeleton, Tabs } from '../../../core/ui';
 import { t } from '../../../core/i18n';
@@ -72,7 +72,7 @@ const TONE: Record<'free' | 'open' | 'wait' | 'reserved' | 'draft' | 'ready', To
   ready: { tile: 'bg-info border-info', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
   draft: { tile: 'bg-warning-soft border-warning border-dashed', text: 'text-ink', sub: 'text-warning-ink', strip: '' },
   free: { tile: 'bg-surface border-edge hover:border-brand/50', text: 'text-ink', sub: 'text-muted', strip: '' },
-  open: { tile: 'bg-brand-bright border-brand-bright', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
+  open: { tile: 'bg-success border-success', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
   wait: { tile: 'bg-warning border-warning', text: 'text-ink', sub: 'text-ink/75', strip: 'bg-black/10 text-ink' },
   reserved: { tile: 'bg-info border-info', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
 };
@@ -156,7 +156,7 @@ const TableTile: React.FC<{
             {mins !== null && (
               <span className={`inline-flex items-center gap-1 tabular-nums ${mins >= 60 ? 'font-black underline decoration-2' : ''}`}>
                 <Clock className="w-3.5 h-3.5" />
-                {mins >= 60 ? t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 }) : t('card.min', { n: mins })}
+                {/* 12 soatdan oshsa — yopilmay qolgan: soat sanamaymiz */ mins >= 720 ? t('card.stale') : mins >= 60 ? t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 }) : t('card.min', { n: mins })}
               </span>
             )}
           </span>
@@ -249,7 +249,7 @@ const HallRail: React.FC<{
             type="button"
             onClick={() => onChange(it.key)}
             className={`w-full ${glass ? 'min-h-[56px] rounded-2xl' : 'min-h-[48px] rounded-xl'} px-3 flex items-center justify-between gap-2 text-left text-[14px] font-extrabold transition cursor-pointer ${
-              on ? 'bg-brand text-white shadow-card' : glass ? 'bg-white/90 text-ink hover:bg-white' : 'bg-surface border border-edge text-ink hover:border-brand/40'
+              on ? 'bg-brand text-on-brand shadow-card' : glass ? 'bg-white/90 text-ink hover:bg-white' : 'bg-surface border border-edge text-ink hover:border-brand/40'
             }`}
           >
             <span className="truncate">{it.label}</span>
@@ -270,7 +270,7 @@ const HallRail: React.FC<{
             type="button"
             onClick={() => onService?.(s.key)}
             className={`w-full ${glass ? 'min-h-[56px] rounded-2xl' : 'min-h-[48px] rounded-xl'} px-3 flex items-center justify-between gap-2 text-left text-[14px] font-extrabold transition cursor-pointer ${
-              on ? 'bg-brand text-white shadow-card' : glass ? 'bg-white/90 text-ink hover:bg-white' : 'bg-surface border border-edge text-ink hover:border-brand/40'
+              on ? 'bg-brand text-on-brand shadow-card' : glass ? 'bg-white/90 text-ink hover:bg-white' : 'bg-surface border border-edge text-ink hover:border-brand/40'
             }`}
           >
             <span className="flex items-center gap-2 min-w-0">
@@ -457,8 +457,9 @@ const TablesPage: React.FC<{ openQr?: boolean }> = ({ openQr = false }) => {
   const [stopListOpen, setStopListOpen] = useState(false);
 
   const fetchHalls = useCallback(() => {
-    tablesApi
-      .getHalls()
+    // Internetsiz: oxirgi saqlangan zallar (Kassa oldi / stol zallari ochilaversin)
+    withCache(`halls:${currentFilial() || getPartner()?.uuid || '-'}`, () => tablesApi.getHalls())
+      .then((r) => r.data)
       .then(setHalls)
       .catch(() => setHalls([]));
   }, []);
@@ -470,7 +471,8 @@ const TablesPage: React.FC<{ openQr?: boolean }> = ({ openQr = false }) => {
     else setLoading(true);
     setError(null);
     try {
-      const data = await tablesApi.getTables();
+      // Kassa (CreateOrderPage) bilan bir xil kesh kaliti: internet uzilsa oxirgi stollar ro'yxati ochiladi
+      const { data } = await withCache(`tables:${currentFilial() || getPartner()?.uuid || '-'}`, () => tablesApi.getTables());
       setTables(sortTables(Array.isArray(data) ? data : []));
     } catch (err) {
       if (!silent) setError(getErrorMessage(err, t('tp.loadFail')));
@@ -755,7 +757,7 @@ const TablesPage: React.FC<{ openQr?: boolean }> = ({ openQr = false }) => {
                   aria-selected={on}
                   onClick={() => setView(m.value)}
                   className={`h-[68px] px-4 rounded-2xl border-2 flex items-center justify-between gap-3 text-left transition cursor-pointer active:scale-[0.98] ${
-                    on ? 'bg-brand border-brand text-white shadow-card' : 'bg-surface border-edge text-ink hover:border-brand/50'
+                    on ? 'bg-brand border-brand text-on-brand shadow-card' : 'bg-surface border-edge text-ink hover:border-brand/50'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -764,7 +766,7 @@ const TablesPage: React.FC<{ openQr?: boolean }> = ({ openQr = false }) => {
                   </span>
                   <span
                     className={`shrink-0 min-w-[34px] h-[34px] px-2 rounded-full flex items-center justify-center text-[17px] font-black tabular-nums ${
-                      on ? 'bg-white text-brand' : m.count > 0 ? 'bg-brand text-white' : 'bg-field text-muted'
+                      on ? 'bg-white text-brand' : m.count > 0 ? 'bg-brand text-on-brand' : 'bg-field text-muted'
                     }`}
                   >
                     {m.count}

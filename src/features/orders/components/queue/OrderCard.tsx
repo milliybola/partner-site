@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bike, Check, ChevronRight, Clock, MapPin, Timer, ShoppingBag, User, Utensils, X } from 'lucide-react';
 import type { Order } from '../../services/ordersApi';
 import { Badge, Button } from '../../../../core/ui';
-import { formatMoney, formatTime, minutesSince } from '../../../../core/lib/format';
+import { formatMoney, formatTime, minutesSince, parseDate } from '../../../../core/lib/format';
 import { deliveryTypeLabel, statusLabel, statusTone } from '../../utils/status';
 import { getQueueActions, isFinal, isHandedToCourier, isPendingLike, itemName, orderNo } from './actions';
 import type { ActionContext, QueueAction } from './actions';
@@ -12,6 +12,9 @@ import { t } from '../../../../core/i18n';
 
 const TypeIcon: React.FC<{ type?: string }> = ({ type }) =>
   type === 'DINE_IN' ? <Utensils className="w-3.5 h-3.5" /> : type === 'PICKUP' ? <ShoppingBag className="w-3.5 h-3.5" /> : <Bike className="w-3.5 h-3.5" />;
+
+/** Shundan oshgan faol buyurtma "Eskirgan" deb ko'rsatiladi (daqiqa). */
+export const STALE_MINUTES = 180;
 
 /** Waiting time chip — turns amber after 15 min and red after 30 min for active orders. */
 export const ElapsedChip: React.FC<{ createdAt: string; now: number; final?: boolean }> = ({ createdAt, now, final }) => {
@@ -23,9 +26,23 @@ export const ElapsedChip: React.FC<{ createdAt: string; now: number; final?: boo
       </span>
     );
   }
+  // 3 soatdan oshgan faol buyurtma — ehtimol yopilmay qolgan: "293 soat" o'rniga "Eskirgan" va sana
+  if (min >= STALE_MINUTES) {
+    const d = parseDate(createdAt);
+    const day = d ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}` : '';
+    return (
+      <span
+        title={`Buyurtma ${formatTime(createdAt)} da kelgan va hali yopilmagan. Yakunlang yoki bekor qiling.`}
+        className="inline-flex items-center gap-1 h-6 px-2 rounded-lg text-[12px] font-bold tabular-nums bg-ink text-white whitespace-nowrap"
+      >
+        <Clock className="w-3.5 h-3.5" />
+        {t('card.stale')}{day ? ` · ${day}` : ''}
+      </span>
+    );
+  }
   const tone = min >= 30 ? 'bg-danger-soft text-danger-ink' : min >= 15 ? 'bg-warning-soft text-warning-ink' : 'bg-field text-muted';
   return (
-    <span title={`Qabul qilingan vaqt: ${formatTime(createdAt)}`} className={`inline-flex items-center gap-1 h-6 px-2 rounded-lg text-[12px] font-bold tabular-nums ${tone}`}>
+    <span title={`Qabul qilingan vaqt: ${formatTime(createdAt)}`} className={`inline-flex items-center gap-1 h-6 px-2 rounded-lg text-[12px] font-bold tabular-nums whitespace-nowrap ${tone}`}>
       <Clock className="w-3.5 h-3.5" />
       {min < 1 ? t('card.now') : min < 60 ? t('card.min', { n: min }) : t('card.hourMin', { h: Math.floor(min / 60), m: min % 60 })}
     </span>
@@ -184,7 +201,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, now, ctx, highlight
                 </Button>
               )}
               {primary && (
-                <Button variant="success" size="lg" block className="min-w-0 px-3" loading={busy} onClick={() => onAction(primary)} icon={<Check className="w-5 h-5 shrink-0" />}>
+                <Button variant="success" size="lg" block className="min-w-0 px-3" loading={busy} onClick={() => onAction(primary)} icon={dense ? undefined : <Check className="w-5 h-5 shrink-0" />}>
                   <span className="truncate">{primary.label}</span>
                 </Button>
               )}

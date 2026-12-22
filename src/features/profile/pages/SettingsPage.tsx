@@ -348,7 +348,7 @@ const SettingsPage: React.FC = () => {
               type="button"
               onClick={() => setSection(x.key)}
               className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[14px] font-bold cursor-pointer ${
-                x.key === current.key ? 'bg-brand text-white' : 'bg-surface border border-edge text-ink'
+                x.key === current.key ? 'bg-brand text-on-brand' : 'bg-surface border border-edge text-ink'
               }`}
             >
               {x.icon}
@@ -366,10 +366,10 @@ const SettingsPage: React.FC = () => {
               onClick={() => setSection(x.key)}
               aria-current={x.key === current.key ? 'page' : undefined}
               className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-[15px] font-bold cursor-pointer transition-colors ${
-                x.key === current.key ? 'bg-brand text-white' : 'text-ink hover:bg-field'
+                x.key === current.key ? 'bg-brand text-on-brand' : 'text-ink hover:bg-field'
               }`}
             >
-              <span className={x.key === current.key ? 'text-white' : 'text-muted'}>{x.icon}</span>
+              <span className={x.key === current.key ? 'text-on-brand' : 'text-muted'}>{x.icon}</span>
               {x.label}
             </button>
           ))}

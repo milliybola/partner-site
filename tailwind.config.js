@@ -16,12 +16,27 @@ export default {
         Outfit: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
+      // Sariq brend: matn sifatida "text-brand" to'q rangda chiqadi (sariq matn oq fonda o'qilmaydi)
+      textColor: {
+        brand: {
+          DEFAULT: 'rgb(var(--color-brand-ink) / <alpha-value>)',
+          dark: 'rgb(var(--color-brand-ink) / <alpha-value>)',
+          bright: 'rgb(var(--color-brand-ink) / <alpha-value>)',
+          soft: 'rgb(var(--color-brand-soft) / <alpha-value>)',
+        },
+      },
       colors: {
         brand: {
           DEFAULT: 'rgb(var(--color-brand) / <alpha-value>)',
           dark: 'rgb(var(--color-brand-dark) / <alpha-value>)',
           bright: 'rgb(var(--color-brand-bright) / <alpha-value>)',
           soft: 'rgb(var(--color-brand-soft) / <alpha-value>)',
+        },
+        'on-brand': 'rgb(var(--color-on-brand) / <alpha-value>)',
+        success: {
+          DEFAULT: 'rgb(var(--color-success) / <alpha-value>)',
+          soft: 'rgb(var(--color-success-soft) / <alpha-value>)',
+          ink: 'rgb(var(--color-success-ink) / <alpha-value>)',
         },
         gold: {
           DEFAULT: 'rgb(var(--color-gold) / <alpha-value>)',

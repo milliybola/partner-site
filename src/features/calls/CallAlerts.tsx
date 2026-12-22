@@ -25,7 +25,7 @@ const CallCard: React.FC<{ call: IncomingCall; onOpen: () => void; onDismiss: ()
       <div className="flex items-start gap-3">
         <span
           className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-            ringing ? 'bg-brand text-white' : call.status === 'MISSED' ? 'bg-danger-soft text-danger' : 'bg-gold-soft text-gold-ink'
+            ringing ? 'bg-brand text-on-brand' : call.status === 'MISSED' ? 'bg-danger-soft text-danger' : 'bg-gold-soft text-gold-ink'
           }`}
         >
           {s.icon}
@@ -83,7 +83,7 @@ const CallModal: React.FC<{ call: IncomingCall; onOpen: () => void; onClose: () 
       >
         <X className="h-5 w-5" />
       </button>
-      <div className="bg-brand px-6 pb-7 pt-8 text-center text-white">
+      <div className="bg-brand px-6 pb-7 pt-8 text-center text-on-brand">
         <span className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-3xl bg-white/15 animate-bounce">
           <Phone className="h-10 w-10" />
         </span>

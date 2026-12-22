@@ -15,7 +15,7 @@ export type ServiceKind = 'PICKUP' | 'DELIVERY' | 'DINE_IN';
 /** Holat guruhi bo'yicha karta rangi: yangi — sariq, tayyorlanmoqda — yashil, tayyor — ko'k, yo'lda — to'q */
 const TONE: Record<QueueGroup, { tile: string; text: string; sub: string; strip: string }> = {
   NEW: { tile: 'bg-warning border-warning', text: 'text-ink', sub: 'text-ink/75', strip: 'bg-black/10 text-ink' },
-  PREPARING: { tile: 'bg-brand-bright border-brand-bright', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
+  PREPARING: { tile: 'bg-success border-success', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
   READY: { tile: 'bg-info border-info', text: 'text-white', sub: 'text-white/85', strip: 'bg-black/15 text-white' },
   ON_THE_WAY: { tile: 'bg-ink border-ink', text: 'text-white', sub: 'text-white/80', strip: 'bg-white/15 text-white' },
   DONE: { tile: 'bg-surface border-edge', text: 'text-ink', sub: 'text-muted', strip: 'bg-field text-ink' },
@@ -96,7 +96,7 @@ const OrderTile: React.FC<{
           )}
           <span className={`inline-flex items-center gap-1 tabular-nums ${mins >= 60 ? 'font-black underline decoration-2' : ''}`}>
             <Clock className="w-3.5 h-3.5" />
-            {mins >= 60 ? t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 }) : t('card.min', { n: mins })}
+            {/* 12 soatdan oshsa — yopilmay qolgan: soat sanamaymiz */ mins >= 720 ? t('card.stale') : mins >= 60 ? t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 }) : t('card.min', { n: mins })}
           </span>
         </span>
       </span>

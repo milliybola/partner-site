@@ -43,7 +43,7 @@ export const CallCustomerSheet: React.FC<{
             <a
               href={telHref}
               onClick={() => setCalledUuid(order.uuid)}
-              className="mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-white font-bold text-[15px] hover:bg-brand-dark transition"
+              className="mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-on-brand font-bold text-[15px] hover:bg-brand-dark transition"
             >
               <Phone className="w-5 h-5" />
               {t('callCheck.call')}

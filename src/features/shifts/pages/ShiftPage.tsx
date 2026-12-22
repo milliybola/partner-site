@@ -43,7 +43,7 @@ import {
   Tabs,
 } from '../../../core/ui';
 import type { Column } from '../../../core/ui';
-import { formatDateTime, formatMoney } from '../../../core/lib/format';
+import { formatDateTime, formatMoney, parseDate } from '../../../core/lib/format';
 import { getErrorMessage } from '../../../core/lib/errors';
 import { getQueue, othersQueuedCount, queueWhat, summarizeQueue } from '../../../core/lib/offline';
 import { clearSession, isManager as isManagerFn, isOwner } from '../../../core/lib/session';
@@ -98,6 +98,37 @@ const UnpaidAlert: React.FC<{ shift: Shift; onShow: () => void }> = ({ shift, on
         {t('shift.unpaidShow')} <ChevronRight className="w-4 h-4" />
       </span>
     </button>
+  );
+};
+
+/** Smena shuncha soatdan ko'p ochiq tursa — kecha yopilmagan deb ogohlantiramiz. */
+const STALE_SHIFT_HOURS = 18;
+
+/** Kecha yopilmay qolgan smena: kassa hisobi aralashib ketmasin, darhol yopishni so'raymiz. */
+const StaleShiftAlert: React.FC<{ shift: Shift; onClose: () => void }> = ({ shift, onClose }) => {
+  // opened_at "dd.MM.yyyy HH:mm" ko'rinishida keladi — new Date() uni oy/kun deb o'qiydi
+  const opened = parseDate(shift.opened_at)?.getTime();
+  if (opened === undefined) return null;
+  const hours = Math.floor((Date.now() - opened) / 3_600_000);
+  if (hours < STALE_SHIFT_HOURS) return null;
+  const days = Math.floor(hours / 24);
+  return (
+    <div className="w-full flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl bg-danger text-white px-4 py-3">
+      <AlertTriangle className="w-5 h-5 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-extrabold">
+          {days >= 1 ? t('shift.staleDays', { n: days }) : t('shift.staleHours', { n: hours })}
+        </span>
+        <span className="block text-[12px] font-medium opacity-90">{t('shift.staleHint')}</span>
+      </span>
+      <button
+        type="button"
+        onClick={onClose}
+        className="shrink-0 h-10 px-4 rounded-xl bg-white text-danger-ink text-[14px] font-extrabold cursor-pointer hover:bg-white/90"
+      >
+        {t('shift.staleClose')}
+      </button>
+    </div>
   );
 };
 
@@ -616,6 +647,7 @@ const AdjustmentHint: React.FC<{ shift: Shift }> = ({ shift }) => {
 
 const ActiveShift: React.FC<{ shift: Shift; filialName?: string; onClose: () => void; onShowUnpaid: () => void }> = ({ shift, filialName, onClose, onShowUnpaid }) => (
   <>
+    <StaleShiftAlert shift={shift} onClose={onClose} />
     <UnpaidAlert shift={shift} onShow={onShowUnpaid} />
     <Card className="!p-0 overflow-hidden">
       <div className="p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">

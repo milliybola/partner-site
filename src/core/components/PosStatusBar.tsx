@@ -4,7 +4,7 @@ import type { StatusItem, Tone } from '../lib/usePosStatus';
 import { t } from '../i18n';
 
 const TONE: Record<Tone, { box: string; dot: string }> = {
-  ok: { box: 'text-muted', dot: 'bg-brand-bright' },
+  ok: { box: 'text-muted', dot: 'bg-success' },
   idle: { box: 'text-muted', dot: 'bg-subtle' },
   warn: { box: 'bg-warning-soft text-warning-ink font-bold', dot: 'bg-warning' },
   bad: { box: 'bg-danger-soft text-danger-ink font-bold', dot: 'bg-danger' },

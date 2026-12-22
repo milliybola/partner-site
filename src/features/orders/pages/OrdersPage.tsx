@@ -238,8 +238,10 @@ const OrdersPage: React.FC = () => {
   const groupLabel = (key: QueueGroup, fallback: string) => (key === 'PREPARING' ? w.preparing : fallback);
 
   /* -------------------------------------------------------- render */
-  const renderList = (list: Order[], opts: { dense?: boolean; group: QueueGroup }) => {
+  const renderList = (list: Order[], opts: { dense?: boolean; group: QueueGroup; quietEmpty?: boolean }) => {
     if (list.length === 0) {
+      // Kompyuter ustunlarida bo'sh ustun shovqin qilmasin: faqat kichik kulrang yozuv
+      if (opts.quietEmpty) return <p className="pt-6 text-center text-[13px] font-semibold text-subtle">Bo'sh</p>;
       return (
         <EmptyState
           className="py-10"
@@ -340,7 +342,7 @@ const OrdersPage: React.FC = () => {
             >
               <X className="h-5 w-5" />
             </button>
-            <div className="bg-brand px-6 pb-7 pt-8 text-center text-white">
+            <div className="bg-brand px-6 pb-7 pt-8 text-center text-on-brand">
               <span className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-3xl bg-white/15 animate-bounce">
                 <Bell className="h-10 w-10" />
               </span>
@@ -419,7 +421,11 @@ const OrdersPage: React.FC = () => {
           </div>
 
           {/* Desktop: status columns */}
-          <div className="hidden lg:grid gap-3 mt-1" style={{ gridTemplateColumns: `repeat(${desktopGroups.length}, minmax(0, 1fr))` }}>
+          <div
+            className="hidden lg:grid gap-3 mt-1 overflow-x-auto"
+            // Bo'sh ustun tor, buyurtmasi bor ustun kamida 280px — raqam va tugma kesilmasin
+            style={{ gridTemplateColumns: desktopGroups.map((g) => (grouped[g.key].length ? 'minmax(280px, 1fr)' : 'minmax(110px, 0.4fr)')).join(' ') }}
+          >
             {desktopGroups.map((g) => {
               const list = grouped[g.key];
               return (
@@ -434,7 +440,7 @@ const OrdersPage: React.FC = () => {
                       {list.length}
                     </span>
                   </header>
-                  <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">{renderList(list, { dense: desktopGroups.length >= 5, group: g.key })}</div>
+                  <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">{renderList(list, { dense: desktopGroups.length >= 5, group: g.key, quietEmpty: g.key !== 'NEW' })}</div>
                 </section>
               );
             })}
